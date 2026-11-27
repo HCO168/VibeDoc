@@ -19,6 +19,10 @@ const store = new RuleStore(root, new Map(), kind);
 const [command, ...args] = process.argv.slice(2);
 // New items written by hand get their ids before anything is listed or shown.
 if (["list", "show", "summary", "sql"].includes(command)) for (const m of store.modules()) store.refresh(m);
+const warnDuplicates = () => {
+  const dup = store.duplicates();
+  if (dup.length) console.error(`编号重复：${dup.join("、")}（通常是合并了旧版本分别编号的分支）；不要自行改号，先问用户保留哪一条。`);
+};
 const flag = (name: string) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : undefined;
@@ -44,6 +48,7 @@ function previousBody(r: RuleItem): string | null {
 
 try {
   if (command === "list") {
+    warnDuplicates();
     const all = store.all();
     const shown = args.includes("--all") ? all : all.filter((r) => ["new", "modified", "confirm", "doing"].includes(r.effective));
     if (!shown.length) console.log("没有待处理的规则");

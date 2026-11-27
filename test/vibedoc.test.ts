@@ -657,3 +657,59 @@ test("server: document and code browser", async () => {
   assert.equal((await api("GET", `/api/p/gamma/index/file?path=${encodeURIComponent("../../etc/passwd")}`)).status, 404);
   assert.equal((await api("GET", "/api/p/alpha/index")).json.disabled, true);
 });
+
+test("ids come from a ledger shared by every worktree, so parallel agents never collide", async () => {
+  const repo = join(tmp, "ids");
+  mkdirSync(repo, { recursive: true });
+  const git = (cwd: string, ...args: string[]) => {
+    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  git(repo, "init", "-q", "-b", "dev");
+  assert.equal(vibedoc(repo, "init", "--name", "Ids").code, 0);
+  const featureFile = (dir: string) => join(dir, "doc/features/app.md");
+  assert.equal(vibedoc(repo, "features", "add", "app", "--title", "起点").out.trim(), "app-f1");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "init");
+  const W1 = join(tmp, "ids-w1");
+  const W2 = join(tmp, "ids-w2");
+  git(repo, "worktree", "add", "-q", "-b", "w1", W1);
+  git(repo, "worktree", "add", "-q", "-b", "w2", W2);
+
+  // Eight agents ask at once from two worktrees: eight different ids.
+  const run = (cwd: string, title: string) => new Promise<string>((resolve) => {
+    const child = spawn(process.execPath, [join(HOME, "vibedoc.ts"), "features", "add", "app", "--title", title], { cwd, env });
+    let out = "";
+    child.stdout.on("data", (c) => (out += c));
+    child.on("close", () => resolve(out.trim()));
+  });
+  const ids = await Promise.all(Array.from({ length: 8 }, (_, i) => run(i % 2 ? W2 : W1, `并发 ${i}`)));
+  assert.equal(new Set(ids).size, 8, ids.join(" "));
+  for (const id of ids) assert.match(id, /^app-f([2-9])$/);
+
+  // A heading written by hand in a third place is numbered above everything handed out, including the
+  // other worktrees' uncommitted items.
+  write(featureFile(repo), `${read(featureFile(repo))}\n### 手写的条目\n正文\n`);
+  assert.equal(vibedoc(repo, "features", "refresh").code, 0);
+  assert.match(read(featureFile(repo)), /feature:app-f10 /);
+  assert.equal(vibedoc(repo, "features", "id", "app").out.trim(), "app-f11");
+
+  // Numbers already on another branch count even when the ledger never saw them (older VibeDoc, another clone):
+  // w2 commits an item numbered by hand and its worktree goes away, the ledger is lost, and only the branch knows.
+  write(featureFile(W2), `${read(featureFile(W2))}\n### 旧版本编号\n<!-- feature:app-f40 status=new -->\n正文\n`);
+  git(W2, "add", "-A");
+  git(W2, "commit", "-q", "-m", "w2");
+  git(repo, "worktree", "remove", W2);
+  const ledger = join(repo, ".git/vibedoc/ids.json");
+  assert.ok(existsSync(ledger));
+  rmSync(ledger);
+  const W3 = join(tmp, "ids-w3");
+  git(repo, "worktree", "add", "-q", "-b", "w3", W3, "dev");
+  assert.equal(vibedoc(W3, "features", "id", "app").out.trim(), "app-f41");
+
+  // Duplicates left by merging branches numbered the old way are reported, not silently renumbered.
+  write(featureFile(W3), `${read(featureFile(W3))}\n### 重号\n<!-- feature:app-f1 status=new -->\n正文\n`);
+  const listed = vibedoc(W3, "features", "list");
+  assert.match(listed.out, /编号重复：app-f1/);
+});

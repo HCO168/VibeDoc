@@ -8,7 +8,8 @@
 // Tools may only add, change or remove managed lines; `userText` must stay identical.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
+import { allocateNumbers } from "./ids.ts";
 
 export const LAYERS = ["frontend", "api", "backend", "database"] as const;
 export type Layer = (typeof LAYERS)[number];
@@ -233,10 +234,12 @@ function writeManaged(text: string, module: string, kind: DocKind, update: (item
 }
 
 export class RuleStore {
+  root: string;
   dir: string;
   titles: Map<string, string>;
   kind: DocKind;
   constructor(root: string, titles: Map<string, string> = new Map(), kind: DocKind = RULES) {
+    this.root = root;
     this.dir = join(root, kind.dir);
     this.titles = titles;
     this.kind = kind;
@@ -268,14 +271,32 @@ export class RuleStore {
     return item;
   }
 
+  // `count` new ids for the module, from the ledger shared by every worktree (rules/ids.ts), never picked locally.
+  private allocate(module: string, text: string, count: number): string[] {
+    const prefix = `${module}-${this.kind.idPart}`;
+    const inFile = Math.max(0, ...this.parse(module, text).map((r) => this.numberOf(r.id)));
+    return allocateNumbers(this.root, relative(this.root, this.file(module)), this.kind.tag, prefix, inFile, count).map((n) => `${prefix}${n}`);
+  }
+  /** Reserves the next id for an item the caller writes itself (`vibedoc features id <模块>`). */
+  reserve(module: string): string {
+    return this.allocate(module, this.read(module), 1)[0];
+  }
+  /** Ids used by more than one item, for example after merging branches numbered by older versions. */
+  duplicates(): string[] {
+    const seen = new Map<string, number>();
+    for (const r of this.all()) if (r.id) seen.set(r.id, (seen.get(r.id) ?? 0) + 1);
+    return [...seen].filter(([, n]) => n > 1).map(([id]) => id);
+  }
+
   // Give unnumbered items an id and bring every badge in line with its state. Returns true if the file changed.
   refresh(module: string): boolean {
     const text = this.read(module);
     if (!text) return false;
     const items = this.parse(module, text);
     // Number in document order (writeManaged visits items bottom-up).
-    let next = Math.max(0, ...items.map((r) => this.numberOf(r.id))) + 1;
-    const ids = new Map(items.filter((r) => !r.meta).map((r) => [r.headingLine, `${module}-${this.kind.idPart}${next++}`]));
+    const fresh = items.filter((r) => !r.meta);
+    const numbers = this.allocate(module, text, fresh.length);
+    const ids = new Map(fresh.map((r, i) => [r.headingLine, numbers[i]]));
     const out = writeManaged(text, module, this.kind, (item, meta) => meta ?? { id: ids.get(item.headingLine)!, status: "new", h: null, target: null, date: today(), impl: [], note: null });
     if (out === text) return false;
     writeFileSync(this.file(module), out);
@@ -331,8 +352,7 @@ export class RuleStore {
     let insertAt = lines.findIndex((l, i) => i > sectionStart && /^#{1,2}\s/.test(l));
     if (insertAt < 0) insertAt = lines.length;
     while (insertAt > sectionStart + 1 && lines[insertAt - 1].trim() === "") insertAt--;
-    const next = Math.max(0, ...this.parse(module, text).map((r) => this.numberOf(r.id))) + 1;
-    const id = `${module}-${this.kind.idPart}${next}`;
+    const [id] = this.allocate(module, text, 1);
     const meta: Meta = { id, status: "new", h: null, target, date: today(), impl: [], note: null };
     const block = ["", `### ${cleanTitle}`, metaLine(meta, this.kind), badgeLine(meta, "new", this.kind), "", ...body.trim().split("\n"), ""];
     lines.splice(insertAt, 0, ...block);

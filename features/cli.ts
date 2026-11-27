@@ -7,6 +7,11 @@
 //                                               passes the completion gate when `index` is configured (index/gate.ts)
 //   vibedoc features summary [模块]              counts per module and status
 //   vibedoc features refresh                    number new items and refresh badges
+//   vibedoc features add <模块> --title <标题> [--section <分组>] [--body <正文>]
+//                                               write a new item with an id handed out by VibeDoc and print the id
+//   vibedoc features id <模块>                   reserve the next id without writing anything
+// Ids are never chosen by hand: refresh, add and id all take numbers from the ledger shared by every worktree
+// (rules/ids.ts), so parallel agents cannot hand out the same id.
 // 状态：new confirm doing done(已持久化，合入开发主分支) released(已上线正式站) parked
 import { relative } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -22,6 +27,14 @@ const [command, ...args] = process.argv.slice(2);
 // New items written by hand get their ids before anything is listed or shown.
 if (["list", "show", "summary", "sql"].includes(command)) for (const m of store.modules()) store.refresh(m);
 const NAMES = FEATURES.names;
+const flag = (name: string) => {
+  const i = args.indexOf(name);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const warnDuplicates = () => {
+  const dup = store.duplicates();
+  if (dup.length) console.error(`编号重复：${dup.join("、")}（通常是合并了旧版本分别编号的分支）；不要自行改号，先问用户保留哪一条。`);
+};
 
 const line = (r: RuleItem) =>
   `${(r.id ?? "（未编号）").padEnd(16)} ${NAMES[r.effective].padEnd(5)} ${r.section ?? "未分组"}  ${r.title}`;
@@ -43,6 +56,7 @@ function previousBody(r: RuleItem): string | null {
 
 try {
   if (command === "list") {
+    warnDuplicates();
     const module = args.find((a) => !a.startsWith("--"));
     const all = module ? store.parse(module) : store.all();
     const shown = args.includes("--all") ? all : all.filter((r) => ["new", "modified", "confirm", "doing"].includes(r.effective));
@@ -57,10 +71,6 @@ try {
       console.log(prev ? `AI 上次记录时的原文：\n${prev}` : "上次记录时的原文不在 Git 历史中（可能尚未提交），请对照当前原文与已实现代码。");
     }
   } else if (command === "set" && args.length >= 2) {
-    const flag = (name: string) => {
-      const i = args.indexOf(name);
-      return i >= 0 ? args[i + 1] : undefined;
-    };
     const [status, ...ids] = args.filter((a, i) => !a.startsWith("--") && !["--impl", "--skip"].includes(args[i - 1]));
     if (!(FEATURE_STATUSES as readonly string[]).includes(status)) throw new Error(`未知状态：${status}（可用：${FEATURE_STATUSES.join(" ")}）`);
     const impl = flag("--impl")?.split(",").map((s) => s.trim()).filter(Boolean);
@@ -76,11 +86,17 @@ try {
       const counts = order.map((s) => [s, items.filter((r) => r.effective === s).length] as const).filter(([, n]) => n);
       console.log(`${m.padEnd(14)} ${counts.map(([s, n]) => `${NAMES[s]} ${n}`).join("　") || "（空）"}`);
     }
+  } else if (command === "add" && args[0] && !args[0].startsWith("--")) {
+    const title = flag("--title");
+    if (!title) throw new Error("用法：vibedoc features add <模块> --title <标题> [--section <分组>] [--body <正文>]");
+    console.log(store.add(args[0], flag("--section") ?? "待规划", title, flag("--body") ?? "", null).id);
+  } else if (command === "id" && args[0]) {
+    console.log(store.reserve(args[0]));
   } else if (command === "refresh") {
     const changed = store.modules().filter((m) => store.refresh(m));
     console.log(changed.length ? `已刷新：${changed.join("、")}` : "无需刷新");
   } else {
-    console.log("用法：vibedoc features list [--all] [模块] | show <id> | set <状态> <id...> [--impl a,b] [--skip 原因] | summary [模块] | refresh");
+    console.log("用法：vibedoc features list [--all] [模块] | show <id> | set <状态> <id...> [--impl a,b] [--skip 原因] | summary [模块] | refresh | add <模块> --title <标题> [--section <分组>] [--body <正文>] | id <模块>");
     process.exitCode = command ? 1 : 0;
   }
 } catch (error) {

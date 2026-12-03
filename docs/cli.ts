@@ -32,7 +32,7 @@ try {
     if (!role || !slug) throw new Error("用法：vibedoc changelog new --role <职责头衔，例如 tab-button-fixer> --slug <英文短名> [--generic]");
     console.log(docs.newChangelog(role, slug, "", { generic: args.includes("--generic") }));
   } else if (group === "changelog" && command === "list") {
-    for (const c of docs.changelogs(Number(positional[0] ?? 20))) console.log(`${c.date} ${c.time.replace(/(\d\d)(\d\d)(\d\d)/, "$1:$2")}  ${c.role.padEnd(28)} ${c.slug}`);
+    for (const c of docs.changelogs(Number(positional[0] ?? 20))) console.log(`${c.date} ${c.time.replace(/(\d\d)(\d\d)(\d\d)/, "$1:$2")}  ${c.role.padEnd(28)} ${c.slug}${c.branch ? `  [${c.branch}]` : ""}`);
   } else if (group === "question" && command === "list") {
     const qs = docs.questions();
     if (!qs.length) console.log("没有待决问题");

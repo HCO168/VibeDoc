@@ -1436,9 +1436,9 @@ function renderManage() {
       h("div", { class: "doc" }, mdBlocks(m.file === path ? m.text : "", (t) => h("h4", { class: "doc-h3" }, mdInline(t))))];
   } else if (m.section === "changelogs") {
     if (!m.changelogs) { m.changelogs = []; getJson("/docs/changelogs").then((r) => { m.changelogs = r.items; render(); }); }
-    const list = m.changelogs.filter((c) => matches(c.slug, c.role, c.title, c.date));
+    const list = m.changelogs.filter((c) => matches(c.slug, c.role, c.branch, c.title, c.date));
     const days = [...new Set(list.map((c) => c.date))];
-    body = [h("div", { class: "empty" }, h("code", { class: "mono" }, p.changelogs), `：最近 ${m.changelogs.length} 条，点一条展开。上方搜索框可按短名、角色和内容筛选。`),
+    body = [h("div", { class: "empty" }, h("code", { class: "mono" }, p.changelogs), `：最近 ${m.changelogs.length} 条，点一条展开。上方搜索框可按短名、角色、分支和内容筛选。`),
       addForm("changelog", "新建变更日志", [["role", "角色：「负责对象 + 职责」的小写连字符头衔，例如 docs-feature-developer、tab-button-fixer；不要写 claude、codex、frontend、fullstack-developer 这类宽泛写法", "text", { placeholder: "tab-button-fixer" }], ["slug", "英文短名（例如 pricing-update）"],
         ["generic", "头衔类型", "select", { options: [["", "具体职责头衔"], ["1", "通用 developer（仅限用户明确说这次是通用开发）"]] }],
         ["body", "内容", "textarea", { value: "### 变更内容\n\n- 用户要求：\n- \n\n### 影响范围\n\n- \n\n### 文档\n\n- \n\n### 验证\n\n- " }]],
@@ -1450,7 +1450,7 @@ function renderManage() {
           m.open.add(c.path);
           if (!c.text) { try { c.text = (await getJson(`/docs/file?path=${encodeURIComponent(c.path)}`)).text; } catch (e) { c.text = e.message; } }
           render();
-        } }, h("span", { class: "mono" }, `${c.time.slice(0, 2)}:${c.time.slice(2, 4)} `), h("strong", {}, c.slug), " ", h("span", { class: "meta" }, c.role), c.title ? h("div", { class: "meta" }, c.title) : null),
+        } }, h("span", { class: "mono" }, `${c.time.slice(0, 2)}:${c.time.slice(2, 4)} `), h("strong", {}, c.slug), " ", h("span", { class: "meta" }, c.role), c.branch ? h("span", { class: "meta mono" }, ` · ${c.branch}`) : null, c.title ? h("div", { class: "meta" }, c.title) : null),
           open ? h("div", { class: "cl-body doc" }, mdBlocks(c.text || "加载中…", (t) => h("h4", { class: "doc-h3" }, mdInline(t)))) : null);
       })]),
       list.length ? null : h("div", { class: "empty" }, "没有变更日志。")];

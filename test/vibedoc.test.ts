@@ -163,6 +163,15 @@ test("document commands: change logs, questions, todo, totest", () => {
   // --generic only admits generic developer roles; agent names stay refused.
   assert.match(vibedoc(B, "changelog", "new", "--role", "fullstack-developer", "--slug", "generic", "--generic").out.trim(), /_fullstack-developer_generic\.md$/);
   assert.equal(vibedoc(B, "changelog", "new", "--role", "claude", "--slug", "generic", "--generic").code, 1);
+  // Outside Git no branch is written; inside, the header records the checked-out branch and list shows it.
+  assert.doesNotMatch(read(join(B, log)), /branch:/);
+  const L = join(tmp, "logs-branch");
+  mkdirSync(L, { recursive: true });
+  spawnSync("git", ["init", "-q", "-b", "codex/tab-button-fix"], { cwd: L });
+  assert.equal(vibedoc(L, "init", "--name", "Logs").code, 0);
+  const onBranch = vibedoc(L, "changelog", "new", "--role", "tab-button-fixer", "--slug", "branch").out.trim();
+  assert.match(read(join(L, onBranch)), /^## time: .* \| role: tab-button-fixer \| branch: codex\/tab-button-fix\n\n### 变更内容/);
+  assert.match(vibedoc(L, "changelog", "list").out, /tab-button-fixer\s+branch  \[codex\/tab-button-fix\]/);
   vibedoc(B, "question", "add", "要不要深色模式？", "--body", "默认跟随系统");
   vibedoc(B, "question", "add", "是否允许匿名");
   assert.match(vibedoc(B, "question", "list").out, /1\. 要不要深色模式？[\s\S]*默认跟随系统[\s\S]*2\. 是否允许匿名/);

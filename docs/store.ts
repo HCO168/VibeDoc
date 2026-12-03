@@ -1,5 +1,6 @@
 // The managed document system besides rules/features/tables: change logs, open questions, todo,
 // QA handoffs, goals, requests and sketches. Used by the CLI (for AI agents) and the board.
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { versionOf } from "../rules/store.ts";
@@ -46,6 +47,22 @@ export function checkChangelogRole(role: string, generic = false): void {
   if (words.length < 2) throw new Error(`角色「${role}」只有一个词，缺少负责对象或职责。${ROLE_HINT}`);
 }
 
+/// The checked-out branch of the repository at `root`, `detached@<short sha>` on a detached HEAD,
+/// or "" outside a Git repository. Change logs record it so a change can be traced to its branch.
+export function currentBranch(root: string): string {
+  const git = (args: string[]) => {
+    try {
+      return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    } catch {
+      return "";
+    }
+  };
+  const branch = git(["symbolic-ref", "--short", "-q", "HEAD"]);
+  if (branch) return branch;
+  const sha = git(["rev-parse", "--short", "HEAD"]);
+  return sha ? `detached@${sha}` : "";
+}
+
 export class DocSystem {
   root: string;
   cfg: Config;
@@ -69,7 +86,7 @@ export class DocSystem {
   changelogs(limit = 400) {
     const base = this.abs(this.cfg.docs.changelogs);
     if (!existsSync(base)) return [];
-    const out: { path: string; date: string; time: string; role: string; slug: string; title: string }[] = [];
+    const out: { path: string; date: string; time: string; role: string; slug: string; branch: string; title: string }[] = [];
     for (const day of readdirSync(base).sort().reverse()) {
       const dir = join(base, day);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !statSync(dir).isDirectory()) continue;
@@ -77,7 +94,8 @@ export class DocSystem {
         const m = /^(\d{6})_([^_]+)_(.+)\.md$/.exec(f);
         const text = read(join(dir, f));
         const first = text.split("\n").find((l) => /^\s*-\s+\S/.test(l))?.replace(/^\s*-\s+/, "") ?? "";
-        out.push({ path: relative(this.root, join(dir, f)), date: day, time: m?.[1] ?? "", role: m?.[2] ?? "", slug: m?.[3] ?? f.replace(/\.md$/, ""), title: first.slice(0, 160) });
+        const branch = /^## time:[^\n]*\|\s*branch:\s*(\S+)/.exec(text)?.[1] ?? "";
+        out.push({ path: relative(this.root, join(dir, f)), date: day, time: m?.[1] ?? "", role: m?.[2] ?? "", slug: m?.[3] ?? f.replace(/\.md$/, ""), branch, title: first.slice(0, 160) });
         if (out.length >= limit) return out;
       }
     }
@@ -85,6 +103,7 @@ export class DocSystem {
   }
   // `body` replaces the empty section skeleton (the board sends what the user wrote).
   // `generic` admits a generic developer role, only when the user said this change is generic work.
+  // The header records the current Git branch (`| branch: <name>`) when the repository has one.
   newChangelog(role: string, slug: string, body = "", opts: { generic?: boolean } = {}): string {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new Error("短名只能用小写字母、数字和连字符");
     checkChangelogRole(role, opts.generic);
@@ -93,7 +112,8 @@ export class DocSystem {
     if (existsSync(this.abs(rel))) throw new Error(`${rel} 已存在`);
     const stamp = `${dateOf(now)} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} ${zone()}`.trim();
     const sections = body.trim() || "### 变更内容\n\n- 用户要求：\n- \n\n### 影响范围\n\n- \n\n### 文档\n\n- \n\n### 验证\n\n- ";
-    write(this.abs(rel), `## time: ${stamp} | role: ${role}\n\n${sections}\n`);
+    const branch = currentBranch(this.root);
+    write(this.abs(rel), `## time: ${stamp} | role: ${role}${branch ? ` | branch: ${branch}` : ""}\n\n${sections}\n`);
     return rel;
   }
 

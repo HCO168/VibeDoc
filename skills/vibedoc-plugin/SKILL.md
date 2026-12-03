@@ -47,7 +47,7 @@ VibeDoc 是本地的项目管理看板（规则、功能文档、表变更、项
 
 处理函数可以是异步的。抛出的错误会以 400 返回给页面，`error.message` 就是页面显示的提示；需要别的状态码时给错误对象加 `status`（例如 409）。
 
-**`ctx`**：`root`（仓库根目录绝对路径）、`cfg`（解析后的 `vibedoc.config.json`，例如 `cfg.name`、`cfg.docs.todo`）、`docs`（文档系统：`addQuestion(标题, 说明)`、`addTodo("backlog"|"doing"|"testing", 内容)`、`newChangelog(角色, 短名, 内容)`、`questions()`、`todo()`、`changelogs()`、`listFiles(目录)`）、`notify()`（改了数据后调用，让看板刷新）。
+**`ctx`**：`root`（仓库根目录绝对路径）、`cfg`（解析后的 `vibedoc.config.json`，例如 `cfg.name`、`cfg.docs.todo`）、`docs`（文档系统：`addQuestion(标题, 说明)`、`addTodo("backlog"|"doing"|"testing", 内容)`、`newChangelog(职责头衔, 短名, 内容)`，头衔规则同 `vibedoc changelog new`、`questions()`、`todo()`、`changelogs()`、`listFiles(目录)`）、`notify()`（改了数据后调用，让看板刷新）。
 
 ## `client.js`
 

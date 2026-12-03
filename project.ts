@@ -301,7 +301,7 @@ export class Project {
     }
     if (req.method === "POST" && path === "/docs/totest") return done("docs", 201, { path: docs.saveMarkdown(this.cfg.docs.totest, String(data.name ?? ""), String(data.text ?? ""), false) });
     if (req.method === "POST" && path === "/docs/deliverables") return done("docs", 201, { path: docs.saveMarkdown(this.cfg.docs.deliverables, String(data.name ?? ""), String(data.text ?? ""), false) });
-    if (req.method === "POST" && path === "/docs/changelogs") return done("docs", 201, { path: docs.newChangelog(String(data.role ?? ""), String(data.slug ?? ""), String(data.body ?? "")) });
+    if (req.method === "POST" && path === "/docs/changelogs") return done("docs", 201, { path: docs.newChangelog(String(data.role ?? ""), String(data.slug ?? ""), String(data.body ?? ""), { generic: data.generic === true || data.generic === "1" }) });
     const answer = /^\/docs\/questions\/(\d+)\/answer$/.exec(path);
     if (req.method === "POST" && answer) {
       docs.answerQuestion(Number(answer[1]), String(data.answer ?? ""));

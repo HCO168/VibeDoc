@@ -1439,7 +1439,8 @@ function renderManage() {
     const list = m.changelogs.filter((c) => matches(c.slug, c.role, c.title, c.date));
     const days = [...new Set(list.map((c) => c.date))];
     body = [h("div", { class: "empty" }, h("code", { class: "mono" }, p.changelogs), `：最近 ${m.changelogs.length} 条，点一条展开。上方搜索框可按短名、角色和内容筛选。`),
-      addForm("changelog", "新建变更日志", [["role", "角色（英文，例如 product-owner）"], ["slug", "英文短名（例如 pricing-update）"],
+      addForm("changelog", "新建变更日志", [["role", "角色：「负责对象 + 职责」的小写连字符头衔，例如 docs-feature-developer、tab-button-fixer；不要写 claude、codex、frontend、fullstack-developer 这类宽泛写法", "text", { placeholder: "tab-button-fixer" }], ["slug", "英文短名（例如 pricing-update）"],
+        ["generic", "头衔类型", "select", { options: [["", "具体职责头衔"], ["1", "通用 developer（仅限用户明确说这次是通用开发）"]] }],
         ["body", "内容", "textarea", { value: "### 变更内容\n\n- 用户要求：\n- \n\n### 影响范围\n\n- \n\n### 文档\n\n- \n\n### 验证\n\n- " }]],
         (v) => api("POST", "/api/docs/changelogs", v), (r) => { m.changelogs = null; m.open.add(r.path); }),
       ...days.flatMap((day) => [h("div", { class: "cl-day" }, day), ...list.filter((c) => c.date === day).map((c) => {

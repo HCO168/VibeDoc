@@ -17,6 +17,35 @@ const write = (path: string, text: string) => {
   writeFileSync(path, text);
 };
 
+// ---------- change log roles ----------
+// A role is a responsibility title, "<what it is responsible for>-<duty>", e.g. docs-feature-developer,
+// survey-website-developer, tab-button-fixer. Agent or model names never count as a role, and a role
+// made only of layer and generic job words (frontend, fullstack-developer, docs, ops, ...) names nobody's
+// responsibility; it is accepted only with `generic` (the user said this change is generic developer work).
+const AGENT_WORDS = new Set(["claude", "codex", "gpt", "chatgpt", "openai", "anthropic", "gemini", "copilot", "opus", "sonnet", "llm", "deepseek", "qwen", "grok", "windsurf", "aider", "devin"]);
+const GENERIC_WORDS = new Set([
+  // layers and areas
+  "frontend", "backend", "fullstack", "front", "back", "end", "full", "stack", "web", "website", "site", "client", "server", "mobile", "app", "ui", "ux", "api",
+  "db", "database", "infra", "devops", "ops", "docs", "doc", "tooling", "tools", "tool", "qa", "test", "tests", "data", "core", "code",
+  "general", "generic", "misc", "common", "all", "main", "project", "bug", "bugs",
+  // job words
+  "developer", "dev", "engineer", "programmer", "coder", "fixer", "maintainer", "implementer", "writer", "author", "tester", "reviewer",
+  "assistant", "agent", "bot", "ai", "helper", "worker", "contributor", "owner", "lead", "manager", "designer", "architect", "admin", "user",
+]);
+const ROLE_HINT = "请写成「负责对象 + 职责」的小写连字符头衔，例如 docs-feature-developer、survey-website-developer、tab-button-fixer";
+
+/// Throws (in Chinese) unless `role` is a lowercase hyphenated responsibility title: no agent or model
+/// name in any segment, at least two segments, and not only layer/generic job words unless `generic`.
+export function checkChangelogRole(role: string, generic = false): void {
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(role)) throw new Error(`角色只能用小写字母、数字和单个连字符。${ROLE_HINT}`);
+  const words = role.split("-");
+  const agent = words.find((w) => AGENT_WORDS.has(w.replace(/\d+$/, "")));
+  if (agent) throw new Error(`角色「${role}」写的是 agent 或模型名（${agent}），不是职责。${ROLE_HINT}`);
+  if (generic) return;
+  if (words.every((w) => GENERIC_WORDS.has(w))) throw new Error(`角色「${role}」只写了层级或通用岗位，看不出负责什么。${ROLE_HINT}；只有用户明确说这次是通用 developer 时才加 --generic`);
+  if (words.length < 2) throw new Error(`角色「${role}」只有一个词，缺少负责对象或职责。${ROLE_HINT}`);
+}
+
 export class DocSystem {
   root: string;
   cfg: Config;
@@ -55,8 +84,10 @@ export class DocSystem {
     return out;
   }
   // `body` replaces the empty section skeleton (the board sends what the user wrote).
-  newChangelog(role: string, slug: string, body = ""): string {
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(role) || !/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new Error("角色和短名只能用小写字母、数字和连字符");
+  // `generic` admits a generic developer role, only when the user said this change is generic work.
+  newChangelog(role: string, slug: string, body = "", opts: { generic?: boolean } = {}): string {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new Error("短名只能用小写字母、数字和连字符");
+    checkChangelogRole(role, opts.generic);
     const now = new Date();
     const rel = join(this.cfg.docs.changelogs, dateOf(now), `${timeOf(now)}_${role}_${slug}.md`);
     if (existsSync(this.abs(rel))) throw new Error(`${rel} 已存在`);

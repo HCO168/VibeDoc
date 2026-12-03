@@ -145,11 +145,24 @@ test("agents sync keeps project text, follows config and plugin rules", () => {
 });
 
 test("document commands: change logs, questions, todo, totest", () => {
-  const log = vibedoc(B, "changelog", "new", "--role", "tester", "--slug", "first").out.trim();
-  assert.match(log, /^doc\/change_logs\/\d{4}-\d{2}-\d{2}\/\d{6}_tester_first\.md$/);
-  assert.match(read(join(B, log)), /### 变更内容[\s\S]*### 文档[\s\S]*### 验证/);
+  const log = vibedoc(B, "changelog", "new", "--role", "tab-button-fixer", "--slug", "first").out.trim();
+  assert.match(log, /^doc\/change_logs\/\d{4}-\d{2}-\d{2}\/\d{6}_tab-button-fixer_first\.md$/);
+  assert.match(read(join(B, log)), /^## time: .* \| role: tab-button-fixer\n\n### 变更内容[\s\S]*### 文档[\s\S]*### 验证/);
   assert.equal(vibedoc(B, "changelog", "new", "--role", "Bad Role", "--slug", "x").code, 1);
-  assert.match(vibedoc(B, "changelog", "list").out, /tester\s+first/);
+  assert.match(vibedoc(B, "changelog", "list").out, /tab-button-fixer\s+first/);
+  // Roles are responsibility titles: agent names, bare layers and generic jobs are refused with a hint.
+  const before = vibedoc(B, "changelog", "list", "100").out;
+  for (const role of ["frontend", "claude", "codex", "fullstack", "backend", "developer", "docs", "ops", "tooling", "frontend-developer", "fullstack-developer", "backend-developer", "full-stack-developer", "web-developer", "claude-docs-fixer", "gpt5", "tester", "tab--fixer", "-fixer"]) {
+    const r = vibedoc(B, "changelog", "new", "--role", role, "--slug", "x");
+    assert.equal(r.code, 1, role);
+    assert.match(r.out, /负责对象 \+ 职责[\s\S]*tab-button-fixer/, role);
+  }
+  assert.match(vibedoc(B, "changelog", "new", "--role", "frontend", "--slug", "x").out, /--generic/);
+  assert.equal(vibedoc(B, "changelog", "list", "100").out, before);
+  for (const role of ["docs-feature-developer", "survey-website-developer"]) assert.equal(vibedoc(B, "changelog", "new", "--role", role, "--slug", "ok").code, 0, role);
+  // --generic only admits generic developer roles; agent names stay refused.
+  assert.match(vibedoc(B, "changelog", "new", "--role", "fullstack-developer", "--slug", "generic", "--generic").out.trim(), /_fullstack-developer_generic\.md$/);
+  assert.equal(vibedoc(B, "changelog", "new", "--role", "claude", "--slug", "generic", "--generic").code, 1);
   vibedoc(B, "question", "add", "要不要深色模式？", "--body", "默认跟随系统");
   vibedoc(B, "question", "add", "是否允许匿名");
   assert.match(vibedoc(B, "question", "list").out, /1\. 要不要深色模式？[\s\S]*默认跟随系统[\s\S]*2\. 是否允许匿名/);
@@ -386,9 +399,13 @@ test("adding things: modules, plugins and documents from the board and the CLI",
   assert.equal((await api("POST", "/api/p/beta/docs/totest", { name: "export", text: "# 导出\n\n## 待验证行为" })).status, 201);
   assert.equal((await api("POST", "/api/p/beta/docs/totest", { name: "export", text: "again" })).status, 409);
   assert.equal((await api("POST", "/api/p/beta/docs/deliverables", { name: "manual", text: "# 手册" })).status, 201);
-  const log = await api("POST", "/api/p/beta/docs/changelogs", { role: "owner", slug: "plan", body: "### 变更内容\n\n- 定计划" });
+  const vague = await api("POST", "/api/p/beta/docs/changelogs", { role: "frontend-developer", slug: "plan", body: "x" });
+  assert.equal(vague.status, 400);
+  assert.match(vague.json.error, /负责对象 \+ 职责/);
+  assert.equal((await api("POST", "/api/p/beta/docs/changelogs", { role: "developer", slug: "plan-generic", body: "x", generic: "1" })).status, 201);
+  const log = await api("POST", "/api/p/beta/docs/changelogs", { role: "roadmap-planner", slug: "plan", body: "### 变更内容\n\n- 定计划" });
   assert.equal(log.status, 201);
-  assert.match(read(join(B, log.json.path)), /^## time: .* \| role: owner\n\n### 变更内容\n\n- 定计划/);
+  assert.match(read(join(B, log.json.path)), /^## time: .* \| role: roadmap-planner\n\n### 变更内容\n\n- 定计划/);
   // Projects: a plain folder needs init, then appears; removing only unregisters.
   const D = join(tmp, "delta");
   mkdirSync(D, { recursive: true });

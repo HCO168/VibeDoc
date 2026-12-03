@@ -269,7 +269,7 @@ vibedoc rules list [--all] | show <id> | confirm <id> | start <id> | mark <id> [
 vibedoc features list [--all] [模块] | show <id> | set <状态> <id...> [--impl a,b] [--skip 原因] | summary [模块] | refresh
 vibedoc features add <模块> --title <标题> [--section <分组>] [--body <正文>] | id <模块>
 vibedoc tables list [--all] [schema] | show <id> | sql <id> | set <状态> <id...> | refresh
-vibedoc changelog new --role <角色> --slug <英文短名> | list [N]
+vibedoc changelog new --role <职责头衔> --slug <英文短名> [--generic] | list [N]
 vibedoc question list | add "<问题>" [--body "<说明>"] | resolve <编号>
 vibedoc todo list [--numbered] | add <backlog|doing|testing> "<内容>"
 vibedoc todo move <来源> <分组内编号> <目标> [--evidence "<验收结果或记录路径>"]
@@ -290,7 +290,7 @@ vibedoc index generate | stale [模块] [--bare] [--blank] | ack <目标>... | s
 - 规则：AI 只能改状态行，工具会拒绝任何改动用户原文的写入。`show` 对「已修改」的规则会从 Git 历史找出 AI 上次处理时的原文。
 - 功能文档：状态 `new` `confirm` `doing` `done`（已持久化）`released`（已上线）`parked`；`set` 同时记录当前内容为已处理，所以只有用户的修改会显示为「已修改」。
 - 表变更：状态 `new` `confirm` `doing` `done`（迁移已合入）`parked`；`show` 输出条目、SQL 草稿和迁移目录，`sql` 只输出草稿。
-- 变更日志：`new` 生成当天目录下带时间、角色和短名的文件骨架（变更内容、影响范围、验证），打印路径供 AI 填写。
+- 变更日志：`new` 生成当天目录下带时间、职责头衔和短名的文件骨架（变更内容、影响范围、文档、验证），打印路径供 AI 填写。职责头衔是「负责对象 + 职责」的小写连字符形式（如 `docs-feature-developer`、`tab-button-fixer`）；agent 或模型名（`claude`、`codex`）以及只由层级和通用岗位组成的写法（`frontend`、`fullstack-developer`、`developer`、`docs`）会被拒绝，看板新建日志也一样。只有用户明确说这次是通用 developer 时才加 `--generic`。
 - 条目编号（规则 `app-3`、功能 `app-f3`、表变更 `billing-t3`）由 VibeDoc 分配，AI 和人都不自己写：`refresh`、看板新增、`features add` 和 `features id` 都从账本 `<git 公共目录>/vibedoc/ids.json` 取号（同一仓库的所有工作树共用，带文件锁）。新号大于当前文件、本机所有分支（含 `origin/*`）、其他工作树未提交的副本和账本已发出的所有编号，所以多个代理在不同工作树里同时加条目也不会重号。另一台电脑上的克隆只在 fetch 之后才被看到；`list` 发现重号（例如合并了旧版本各自编号的分支）会提醒，不会自动改号。
 - 待决问题：`add` 追加编号问题；用户在看板或文件里作答后，`list` 显示答复；AI 把结论写进行为文档后 `resolve` 删除该条。
 - 待办：先用 `todo list --numbered` 获取分组键和编号。用 `todo move testing 1 done --evidence "测试环境回归通过"` 完成待验收列表的第一项。已完成的待办也可以移回开发或验收。

@@ -9,5 +9,5 @@
 - 所有文档正文一律使用{{language}}。代码标识符、文件路径、API 路径、HTTP 方法、字段名、环境变量、命令、日志原文和代码块保持技术原文。已有的其他语言段落不做整体翻译，修改到哪一段时再改写。
 - 仅当当前用户目标跨多个步骤或回合、存在待定 API/行为决策，或需要交接时，维护 `{{docs.goals}}`。记录目标、范围、非目标、状态、未决问题和需要落盘的文档；持久文档更新后立即删除对应条目。
 - `{{docs.goals}}` 不替代 `{{docs.todo}}`、`{{docs.totest}}/`、当前契约文档或变更日志。产品状态使用 `{{docs.todo}}`（`## Backlog`、`## In Progress`、`## Under Test` 三节，`vibedoc todo`）；仅真实延后或人工 QA 使用 `{{docs.totest}}/`，不得无证据标记完成，并须记录受阻测试的命令、环境和错误。
-- 每次完成改动都写一份变更日志：`vibedoc changelog new --role <角色> --slug <英文短名>` 生成 `{{docs.changelogs}}/<日期>/<时分秒>_<角色>_<短名>.md`，填写「变更内容」「影响范围」「文档」「验证」四节：用户原始要求、做了什么与原因、没做什么、受影响范围、同步了哪些文档、实际运行的检查和未解决的交接；不得写入密码、令牌、验证码或私有地址。
+- 每次完成改动都写一份变更日志：`vibedoc changelog new --role <职责头衔> --slug <英文短名>` 生成 `{{docs.changelogs}}/<日期>/<时分秒>_<职责头衔>_<短名>.md`。职责头衔写成「负责对象 + 职责」的小写连字符形式，例如 `docs-feature-developer`、`survey-website-developer`、`tab-button-fixer`；不得写 agent 或模型名（`claude`、`codex`），也不得只写层级或通用岗位（`frontend`、`backend`、`fullstack`、`frontend-developer`、`fullstack-developer`、`developer`、`docs`、`ops`），命令会拒绝；只有用户明确说这次是通用 developer 时才加 `--generic`。日志填写「变更内容」「影响范围」「文档」「验证」四节：用户原始要求、做了什么与原因、没做什么、受影响范围、同步了哪些文档、实际运行的检查和未解决的交接；不得写入密码、令牌、验证码或私有地址。
 - 写入文档前先读取当前目标与关联契约，原地更新现有章节；不要用记忆整体重写文档。

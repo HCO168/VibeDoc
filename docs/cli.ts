@@ -1,5 +1,8 @@
 // Document system commands for AI agents (run inside the repository):
-//   vibedoc changelog new --role <角色> --slug <短名>   create today's change log file and print its path
+//   vibedoc changelog new --role <职责头衔> --slug <短名> [--generic]
+//                                                       create today's change log file and print its path; the role is a
+//                                                       responsibility title such as tab-button-fixer (see checkChangelogRole),
+//                                                       --generic only when the user said this is generic developer work
 //   vibedoc changelog list [N]                          the latest N change logs (default 20)
 //   vibedoc question list                               open questions, with the user's answers
 //   vibedoc question add "<问题>" [--body "<说明>"]      add an open question for the user
@@ -26,8 +29,8 @@ try {
   const docs = new DocSystem(root, cfg);
   if (group === "changelog" && command === "new") {
     const role = flag("--role"), slug = flag("--slug");
-    if (!role || !slug) throw new Error("用法：vibedoc changelog new --role <角色> --slug <英文短名>");
-    console.log(docs.newChangelog(role, slug));
+    if (!role || !slug) throw new Error("用法：vibedoc changelog new --role <职责头衔，例如 tab-button-fixer> --slug <英文短名> [--generic]");
+    console.log(docs.newChangelog(role, slug, "", { generic: args.includes("--generic") }));
   } else if (group === "changelog" && command === "list") {
     for (const c of docs.changelogs(Number(positional[0] ?? 20))) console.log(`${c.date} ${c.time.replace(/(\d\d)(\d\d)(\d\d)/, "$1:$2")}  ${c.role.padEnd(28)} ${c.slug}`);
   } else if (group === "question" && command === "list") {

@@ -128,6 +128,7 @@ vibedoc serve       # 或打开 VibeDoc App
 
 - 默认谁都不能连：`vibedoc web on` 才把 `https://vibedoc.hconet.com`（及 HCONet 开发站）写进 `~/.config/vibedoc/settings.json`；`vibedoc web off` 撤销，`vibedoc web` 查看。
 - 自己托管网页版：把 `web/index.html` 原样放到任意 https 网站，再 `vibedoc web on --origin https://你的网站`。页面找不到服务时会显示连接步骤，可改本机服务地址（默认 `http://127.0.0.1:4870`）。
+- 网页版会记住上次连接的地址，顶栏「本机 :端口」显示正连着哪个服务；连的不是默认地址，或是只服务一个仓库的 `vibedoc serve --only`（看不到也切换不了其他项目）时标成橙色，点它可更换地址或改用默认地址。
 - 浏览器询问「访问本地网络上的设备」时选允许。Chrome、Edge 可用；Safari 可能拦截网页访问本机服务。
 - 安全：服务只监听 127.0.0.1，只接受发给 127.0.0.1／localhost 的请求（防 DNS 重绑定），其他网站的跨域请求一律拒绝；允许的网站通过 `/api/session` 取得写入令牌，等同于本机看板的权限，所以只允许你信任的网站。本机看板页面禁止被其他网站嵌入。
 

@@ -141,7 +141,9 @@ main { padding: 14px 16px 40px; }
 .doc-editarea .doc-editor { position: relative; background: transparent; display: block; }
 .doc-backdrop { position: absolute; inset: 0; pointer-events: none; overflow: hidden; color: transparent; white-space: pre-wrap; overflow-wrap: break-word;
   border: 1px solid transparent; padding: 12px 14px; line-height: 1.7; font-size: 13px; tab-size: 2; }
-.doc-backdrop .blk { border-radius: 3px; box-shadow: inset 3px 0 0 var(--c); background: var(--b); --c: transparent; --b: transparent; }
+/* Only a tint: it reaches 8px past the text on both sides (the negative margin and padding cancel, so lines wrap
+   exactly as in the textarea), and a 2px gap at the top keeps neighbouring items of the same status apart. */
+.doc-backdrop .blk { margin: 0 -8px; padding: 0 8px; background: linear-gradient(var(--panel) 0 2px, var(--b) 2px); --c: transparent; --b: transparent; }
 .blk.new { --c: var(--new); --b: var(--new-bg); } .blk.confirm { --c: var(--confirm); --b: var(--confirm-bg); }
 .blk.doing { --c: var(--doing); --b: var(--doing-bg); } .blk.modified { --c: var(--modified); --b: var(--modified-bg); }
 .blk.done, .blk.released { --c: var(--done); --b: var(--done-bg); } .blk.parked { --c: var(--parked); --b: var(--panel-2); }

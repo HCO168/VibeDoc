@@ -132,6 +132,21 @@ main { padding: 14px 16px 40px; }
 .warn-box { border: 1px solid var(--modified); background: var(--modified-bg); border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; }
 .doc-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
 .doc-editor { width: 100%; min-height: 60vh; resize: vertical; line-height: 1.7; font-size: 13px; padding: 12px 14px; tab-size: 2; }
+/* Whole-document editor with status: a backdrop laid out exactly like the textarea tints each item by the status it
+   has (or will get on save), and the gutter labels where each item starts. */
+.doc-editwrap { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px; }
+.doc-gutter { position: relative; }
+.doc-gutter .st { position: absolute; left: 0; right: 0; font-size: 11px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.doc-editarea { position: relative; background: var(--panel); border-radius: 6px; }
+.doc-editarea .doc-editor { position: relative; background: transparent; display: block; }
+.doc-backdrop { position: absolute; inset: 0; pointer-events: none; overflow: hidden; color: transparent; white-space: pre-wrap; overflow-wrap: break-word;
+  border: 1px solid transparent; padding: 12px 14px; line-height: 1.7; font-size: 13px; tab-size: 2; }
+.doc-backdrop .blk { border-radius: 3px; box-shadow: inset 3px 0 0 var(--c); background: var(--b); --c: transparent; --b: transparent; }
+.blk.new { --c: var(--new); --b: var(--new-bg); } .blk.confirm { --c: var(--confirm); --b: var(--confirm-bg); }
+.blk.doing { --c: var(--doing); --b: var(--doing-bg); } .blk.modified { --c: var(--modified); --b: var(--modified-bg); }
+.blk.done, .blk.released { --c: var(--done); --b: var(--done-bg); } .blk.parked { --c: var(--parked); --b: var(--panel-2); }
+.doc-legend { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--muted); }
+@media (max-width: 700px) { .doc-editwrap { grid-template-columns: 64px minmax(0, 1fr); } }
 .feat-link { display: flex; gap: 8px; align-items: baseline; padding: 7px 4px; border-bottom: 1px solid var(--border); cursor: pointer; flex-wrap: wrap; }
 .feat-link:hover { background: var(--accent-bg); }
 .feat-link .t { font-weight: 600; }
@@ -697,16 +712,95 @@ function featureLink(f) {
   return h("div", { class: "feat-link", onclick: () => { state.feat.module = f.module; state.feat.status = ""; state.feat.jump = f.id; document.getElementById("search").value = ""; state.search = ""; render(); } },
     statusPill(f), h("span", { class: "t" }, f.title), h("span", { class: "fid mono" }, `${modTitle(f.module)} · ${f.section || "未分组"} · ${f.id}`));
 }
+// Items of a whole feature document as the editor holds it: `###` up to the next `#`, `##` or `###` heading, with the
+// `##` section it sits in (the same split the server uses when it saves).
+function editorItems(text) {
+  const items = [];
+  let section = null;
+  let cur = null;
+  text.split("\n").forEach((line, i) => {
+    if (/^#{1,3}\s/.test(line)) cur = null;
+    const h2 = /^##\s+(.+?)\s*$/.exec(line);
+    if (h2) section = h2[1];
+    const h3 = /^###\s+(.+?)\s*$/.exec(line);
+    if (h3) items.push((cur = { start: i, end: i + 1, title: h3[1], section, lines: [line] }));
+    else if (cur) { cur.end = i + 1; cur.lines.push(line); }
+  });
+  for (const it of items) it.text = it.lines.join("\n").trim();
+  return items;
+}
+// The status each item of the edited text has now, or gets when saved: matched to the saved items by title, then
+// by position among the unmatched ones of the same section (the server's rule); a changed text turns a tracked item
+// into 已修改 and an unmatched heading is 新提出.
+function editorStatuses(text, ed) {
+  const old = ed.base.map((b) => ({ ...b, used: false }));
+  const now = editorItems(text);
+  const take = (n, o) => { o.used = true; n.old = o; };
+  for (const n of now) { const o = old.find((x) => !x.used && x.title === n.title); if (o) take(n, o); }
+  for (const section of new Set(now.map((n) => n.section))) {
+    const left = old.filter((o) => !o.used && o.section === section);
+    now.filter((n) => !n.old && n.section === section).forEach((n, i) => { if (left[i]) take(n, left[i]); });
+  }
+  for (const n of now) {
+    if (!n.old) { n.status = "new"; n.note = "保存后成为新提出的功能"; continue; }
+    const changed = n.old.text !== n.text;
+    const tracked = ["confirm", "doing", "done", "released"].includes(n.old.effective);
+    n.id = n.old.id;
+    n.status = changed && tracked ? "modified" : n.old.effective;
+    n.note = changed && tracked ? `${n.id}：原为「${FSTATUS[n.old.effective]}」，改动保存后变为「已修改」，等你让 AI 同步` : `${n.id || ""}${n.id ? "：" : ""}${FSTATUS[n.status]}${changed ? "（有改动）" : ""}`;
+  }
+  return now;
+}
+function paintEditor(ed) {
+  const text = ed.el.value;
+  const items = editorStatuses(text, ed);
+  const lines = text.split("\n");
+  // Each run of lines is one block; an empty last line gets a zero-width space so it keeps its height, as it does in the textarea.
+  const block = (from, to, cls) => {
+    const body = lines.slice(from, to).join("\n");
+    return h("div", { class: cls }, body === "" || body.endsWith("\n") ? `${body}\u200b` : body);
+  };
+  const kids = [];
+  let at = 0;
+  for (const it of items) {
+    if (it.start > at) kids.push(block(at, it.start, "plain"));
+    kids.push(block(it.start, it.end, `blk ${it.status}`));
+    at = it.end;
+  }
+  if (at < lines.length) kids.push(block(at, lines.length, "plain"));
+  ed.backdrop.replaceChildren(...kids);
+  const blocks = ed.backdrop.querySelectorAll(".blk");
+  ed.gutter.replaceChildren(...items.map((it, i) => h("span", {
+    class: `st ${it.status}`, title: it.note, style: `top:${blocks[i].offsetTop}px`,
+    onclick: () => { ed.el.focus(); const pos = lines.slice(0, it.start).join("\n").length + (it.start ? 1 : 0); ed.el.setSelectionRange(pos, pos); },
+  }, it.status === "modified" && it.old?.effective !== "modified" ? "→已修改" : FSTATUS[it.status])));
+  const counts = new Map();
+  for (const it of items) counts.set(it.status, (counts.get(it.status) ?? 0) + 1);
+  ed.legend.replaceChildren(...FEATURE_STATUS.filter(([s]) => counts.get(s)).map(([s, name]) => h("span", { class: `st ${s}` }, `${name} ${counts.get(s)}`)));
+}
 function startEditing(id, doc) {
   const el = h("textarea", { class: "doc-editor mono", spellcheck: "false" });
   el.value = doc?.text || `# ${modTitle(id)}（${id}）\n\n> 功能与架构文档：只写这个模块做什么、怎么组成，不写代码细节。格式与状态见 \`${CONFIG.featuresDir}/README.md\`。\n\n模块概述与架构。\n\n## 待规划\n\n### 第一条功能\n描述。\n`;
-  const grow = () => { el.style.height = "auto"; el.style.height = `${el.scrollHeight + 4}px`; };
-  el.addEventListener("input", () => { state.feat.edit.dirty = el.value !== state.feat.edit.base; grow(); });
+  const backdrop = h("div", { class: "doc-backdrop mono", "aria-hidden": "true" });
+  const gutter = h("div", { class: "doc-gutter", "aria-hidden": "true" });
+  const legend = h("span", { class: "doc-legend" });
+  const wrap = h("div", { class: "doc-editwrap" }, gutter, h("div", { class: "doc-editarea" }, backdrop, el));
+  let frame = 0;
+  const paint = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => state.feat.edit?.el === el && paintEditor(state.feat.edit)); };
+  const grow = () => { el.style.height = "auto"; el.style.height = `${el.scrollHeight + 4}px`; paint(); };
+  el.addEventListener("input", () => { state.feat.edit.dirty = el.value !== state.feat.edit.baseText; grow(); });
+  new ResizeObserver(paint).observe(el);
   el.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "s") { e.preventDefault(); saveEditing(); }
     if (e.key === "Escape") { e.preventDefault(); cancelEditing(); }
   });
-  state.feat.edit = { module: id, version: doc?.version || "", base: el.value, dirty: false, el, error: "" };
+  // What each item was when editing started, with the status the board shows for it (items come in document order).
+  const own = state.features.items.filter((f) => f.module === id);
+  const base = editorItems(el.value).map((it, i) => {
+    const f = own[i] && own[i].title === it.title ? own[i] : own.find((x) => x.title === it.title && x.section === it.section);
+    return { title: it.title, section: it.section, text: it.text, id: f?.id, effective: f?.effective ?? "new" };
+  });
+  state.feat.edit = { module: id, version: doc?.version || "", baseText: el.value, base, dirty: false, el, wrap, backdrop, gutter, legend, error: "" };
   render();
   grow();
   el.focus();
@@ -762,8 +856,9 @@ function renderFeatures() {
           h("button", { class: "primary", onclick: saveEditing }, "保存"),
           h("button", { onclick: cancelEditing }, "取消"),
           h("span", { class: "empty" }, "Markdown：「## 」是分组，「### 」是一条功能。⌘／Ctrl+S 保存，Esc 取消。改名的功能按位置保留原状态。")),
+        h("div", { class: "doc-bar" }, h("span", { class: "empty", style: "margin:0" }, "左侧和底色是每条功能的状态，随输入实时预判："), editing.legend),
         editing.error ? h("div", { class: "err" }, editing.error) : null,
-        editing.el,
+        editing.wrap,
       ];
     } else {
       const own = items.filter((f) => f.module === id);

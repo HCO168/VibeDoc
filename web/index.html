@@ -166,6 +166,8 @@ main { padding: 14px 16px 40px; }
 .connect .cmd { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-size: 12.5px; user-select: all; }
 .connect .doc-bar { margin-top: 16px; align-items: center; }
 body.offline header > :not(h1):not(#live) { display: none; }
+.server-chip { color: var(--muted); }
+.server-chip.other { color: var(--modified); border-color: var(--modified); }
 .map { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; }
 .mods { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 6px; align-self: start; position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow: auto; }
 .mods button { display: flex; width: 100%; border: 0; background: transparent; text-align: left; padding: 6px 8px; gap: 6px; }
@@ -309,6 +311,7 @@ pre.ts { background: var(--panel); border: 1px solid var(--border); border-radiu
   <input id="search" type="search" placeholder="搜索" style="width:200px">
   <span class="spacer"></span>
   <span id="live" class="live">连接中…</span>
+  <button id="server" class="small server-chip" hidden></button>
   <button id="new-rule" class="primary">新建规则</button>
   <button id="stop" title="停止后台服务；下次从 VibeDoc App 或命令行再启动">停止服务</button>
 </header>
@@ -2627,6 +2630,7 @@ window.addEventListener("hashchange", () => { const id = location.hash.slice(1);
 // ---------- hosted page: connecting to this machine's server ----------
 const WEB_API = 1;
 let retryTimer = null;
+let SESSION = null;
 async function connectServer(server) {
   BASE = server;
   try {
@@ -2636,6 +2640,7 @@ async function connectServer(server) {
     if (s.app !== "vibedoc") throw new Error("这个地址上运行的不是 VibeDoc");
     if ((s.api ?? 0) < WEB_API) throw new Error(`本机的 VibeDoc（${s.version || "旧版本"}）太旧：更新 VibeDoc 后重启服务`);
     TOKEN = s.token;
+    SESSION = s;
     const live = document.getElementById("live");
     live.title = `已连接本机 ${BASE}（VibeDoc ${s.version}）`;
     return true;
@@ -2644,12 +2649,27 @@ async function connectServer(server) {
     return e instanceof TypeError ? "unreachable" : e.message;
   }
 }
-function renderConnect(problem) {
+// The header chip of the hosted page: which local server it talks to. A server other than the default, or one
+// started for a single repository (`vibedoc serve --only`, which lists no other projects), is easy to end up on
+// without noticing, so those are marked and the chip opens the screen to change the address.
+function paintServerChip() {
+  const chip = document.getElementById("server");
+  if (!HOSTED || !SESSION) return;
+  const only = SESSION.mode === "only";
+  chip.hidden = false;
+  chip.textContent = `本机 :${new URL(BASE).port || 80}${only ? " · 单仓库" : ""}`;
+  chip.classList.toggle("other", only || BASE !== DEFAULT_SERVER);
+  chip.title = [`已连接 ${BASE}（VibeDoc ${SESSION.version}）`,
+    only ? "这个服务只为一个仓库启动（vibedoc serve --only），看不到也切换不了其他项目" : "",
+    BASE !== DEFAULT_SERVER ? `默认地址是 ${DEFAULT_SERVER}` : "", "点击更换"].filter(Boolean).join("。");
+}
+// `change`: opened from the header while connected; it offers a way back and does not reconnect on its own.
+function renderConnect(problem, change = false) {
   document.body.classList.add("offline");
   const live = document.getElementById("live");
   live.textContent = "未连接本机";
   live.className = "live";
-  const server = h("input", { value: saved("vibedocServer", DEFAULT_SERVER), style: "width:220px", spellcheck: "false" });
+  const server = h("input", { value: change ? BASE : saved("vibedocServer", DEFAULT_SERVER), style: "width:220px", spellcheck: "false" });
   const err = h("div", { class: "err" }, problem && problem !== "unreachable" ? problem : "");
   localNetworkPermission().then((state) => {
     if (state === "denied") err.textContent = "浏览器已禁止这个网站访问本地网络：点地址栏左侧的图标 → 网站设置 → 本地网络访问 → 允许，然后刷新页面。";
@@ -2664,6 +2684,21 @@ function renderConnect(problem) {
     if (ok === true) return startBoard();
     err.textContent = ok === "unreachable" ? `连不上 ${url}：按上面的步骤检查后再试` : ok;
   };
+  if (change) {
+    const back = BASE;
+    const backToken = TOKEN;
+    const backSession = SESSION;
+    document.getElementById("main").replaceChildren(h("div", { class: "connect" },
+      h("h2", {}, "更换本机服务"),
+      h("p", {}, `现在连接的是 ${back}${SESSION?.mode === "only" ? "，它只为一个仓库启动，看不到其他项目" : ""}。在仓库里运行 `, cmd("vibedoc serve"), ` 或打开 VibeDoc App 启动的服务在 ${DEFAULT_SERVER}，能看到所有登记的项目。`),
+      h("div", { class: "doc-bar" }, h("label", {}, "本机服务地址 ", server),
+        h("button", { class: "primary small", onclick: retry }, "连接"),
+        back !== DEFAULT_SERVER ? h("button", { class: "small", onclick: () => { server.value = DEFAULT_SERVER; retry(); } }, "改用默认地址") : null,
+        h("button", { class: "small", onclick: () => { remember("vibedocServer", back); BASE = back; TOKEN = backToken; SESSION = backSession; document.body.classList.remove("offline"); applyProject(); render(); connect(); paintServerChip(); } }, "返回")),
+      err));
+    events?.close();
+    return;
+  }
   document.getElementById("main").replaceChildren(h("div", { class: "connect" },
     h("h2", {}, "连接本机的 VibeDoc"),
     h("p", {}, "这个网页只是看板界面。规则、功能文档和代码都留在你的电脑上：页面直接连接本机运行的 VibeDoc 服务读写仓库，不经过这个网站的服务器。"),
@@ -2685,8 +2720,14 @@ function renderConnect(problem) {
 function startBoard() {
   clearInterval(retryTimer);
   document.body.classList.remove("offline");
+  paintServerChip();
   loadProjects(true);
 }
+document.getElementById("server").addEventListener("click", () => {
+  if (state.feat.edit?.dirty && !confirm("功能文档还有未保存的修改，更换服务会丢失，继续？")) return;
+  state.feat.edit = null;
+  renderConnect("", true);
+});
 // Chrome asks before a website may reach this machine (Local Network Access); until the visitor answers, the
 // first request just waits, so say what it is waiting for instead of showing an empty page.
 async function localNetworkPermission() {

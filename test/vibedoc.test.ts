@@ -739,3 +739,35 @@ test("ids come from a ledger shared by every worktree, so parallel agents never 
   const listed = vibedoc(W3, "features", "list");
   assert.match(listed.out, /编号重复：app-f1/);
 });
+
+test("issues: bugs and improvements per module, with board routes and the moved-to-feature status", async () => {
+  assert.ok(existsSync(join(A, "doc/issues/README.md")), "init scaffolds the issues README");
+  const bug = vibedoc(A, "issues", "add", "items", "--type", "bug", "--title", "列表为空时报错", "--body", "复现：没有条目时打开列表页。");
+  assert.equal(bug.code, 0, bug.out);
+  assert.equal(bug.out.trim(), "items-i1");
+  assert.equal(vibedoc(A, "issues", "add", "items", "--type", "improvement", "--title", "列表支持按标题搜索").out.trim(), "items-i2");
+  assert.equal(vibedoc(A, "issues", "add", "items", "--type", "other", "--title", "x").code, 1);
+  const text = read(join(A, "doc/issues/items.md"));
+  const at = (re: RegExp) => text.search(re);
+  assert.ok(at(/^## 缺陷$/m) < at(/^### 列表为空时报错$/m) && at(/^### 列表为空时报错$/m) < at(/^## 改进$/m), text);
+  assert.match(vibedoc(A, "issues", "list", "--type", "bug").out, /items-i1[\s\S]*缺陷/);
+  assert.doesNotMatch(vibedoc(A, "issues", "list", "--type", "bug").out, /items-i2/);
+  assert.equal(vibedoc(A, "issues", "set", "moved", "items-i2").code, 1, "moved needs the feature id");
+  assert.match(vibedoc(A, "issues", "set", "moved", "items-i2", "--to", "items-f1").out, /已转功能.*转为 items-f1/);
+
+  const list = await api("GET", "/api/p/alpha/issues");
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.json.items.map((i: any) => [i.id, i.section, i.effective]), [["items-i1", "缺陷", "new"], ["items-i2", "改进", "moved"]]);
+  assert.equal(list.json.items[1].note, "转为 items-f1");
+  const added = await api("POST", "/api/p/alpha/issues", { module: "items", type: "improvement", title: "列表分页" });
+  assert.equal(added.status, 201);
+  assert.equal(added.json.id, "items-i3");
+  assert.equal((await api("POST", "/api/p/alpha/issues", { module: "items", type: "x", title: "y" })).status, 400);
+  assert.equal((await api("POST", "/api/p/alpha/issues", { module: "nope", type: "bug", title: "y" })).status, 400);
+  assert.equal((await api("POST", "/api/p/alpha/issues", { module: "items", type: "bug", title: "y" }, false)).status, 403);
+  assert.equal((await api("POST", "/api/p/alpha/issues/items-i3/status", { status: "parked" })).json.effective, "parked");
+  assert.equal((await api("POST", "/api/p/alpha/issues/items-i1/status", { status: "done" })).status, 409, "only the AI marks an issue solved");
+  const edited = await api("PUT", "/api/p/alpha/issues/items-i1", { title: "列表为空时报错 500", body: "复现：没有条目时打开列表页，接口返回 500。" });
+  assert.equal(edited.json.title, "列表为空时报错 500");
+  assert.match(vibedoc(A, "issues", "summary", "items").out, /缺陷：新提出 1　改进：搁置 1 已转功能 1/);
+});

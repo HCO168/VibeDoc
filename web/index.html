@@ -64,6 +64,11 @@ main { padding: 14px 16px 40px; }
 .st.doing { background: var(--doing-bg); color: var(--doing); } .st.modified { background: var(--modified-bg); color: var(--modified); }
 .st.done { background: var(--done-bg); color: var(--done); } .st.parked { background: var(--panel-2); color: var(--parked); }
 .st.released { background: var(--done); color: var(--panel); }
+.st.moved { background: var(--accent-bg); color: var(--accent); }
+.issue .head { cursor: default; flex-wrap: wrap; }
+.issue .st { border: 0; cursor: pointer; }
+.issue .tag.bug { background: var(--modified-bg); color: var(--modified); }
+.issue .detail { cursor: default; }
 .doc { max-width: 860px; line-height: 1.75; font-size: 14px; cursor: text; }
 .doc .doc-h1 { font-size: 20px; margin: 4px 0 10px; }
 .doc .doc-h2 { font-size: 16px; margin: 22px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
@@ -306,7 +311,7 @@ pre.ts { background: var(--panel); border: 1px solid var(--border); border-radiu
   <h1>VibeDoc</h1>
   <select id="project" class="project-select" title="切换项目"></select>
   <button id="add-project" class="small" title="增加项目">＋ 项目</button>
-  <div class="tabs"><button data-view="board" class="on">规则看板</button><button data-view="map">代码地图</button><button data-view="graph">关系图</button><button data-view="features">功能文档</button><button data-view="browse">文档浏览</button><button data-view="manage">项目管理</button></div>
+  <div class="tabs"><button data-view="board" class="on">规则看板</button><button data-view="map">代码地图</button><button data-view="graph">关系图</button><button data-view="features">功能文档</button><button data-view="issues">问题与改进</button><button data-view="browse">文档浏览</button><button data-view="manage">项目管理</button></div>
   <select id="module"><option value="">全部模块</option></select>
   <input id="search" type="search" placeholder="搜索" style="width:200px">
   <span class="spacer"></span>
@@ -354,6 +359,8 @@ const state = {
   features: { modules: [], items: [] },
   // Table requests (tablesDir), each with its parsed spec and SQL draft from the server.
   tables: [],
+  issues: [],
+  iss: { module: "", type: "", status: "open" },
   feat: { module: saved("featModule", ""), status: "" },
   // Project documents (docs overview from the server) and the 项目管理 view's selection.
   docs: null,
@@ -402,6 +409,9 @@ async function loadFeatures() {
 }
 async function loadTables() {
   state.tables = (await getJson("/tables")).items;
+}
+async function loadIssues() {
+  state.issues = (await getJson("/issues")).items;
 }
 async function loadCode() {
   const data = await getJson("/codemap");
@@ -920,6 +930,119 @@ function newFeature() {
       } catch (e) { err.textContent = e.message; }
     } }, "保存")),
     h("div", { class: "note" }, "保存后标为「新提出」。AI 不会自动开发：在对话里说「同步功能」加编号，它会先把需求整理进功能文档并给出计划，等你确认再动手。"),
+  ]);
+  title.addEventListener("input", () => { err.textContent = ""; });
+  setTimeout(() => title.focus(), 30);
+}
+
+// ---------- problems and improvements ----------
+// <issuesDir>/<module>.md: `## 缺陷` and `## 改进`, items with the same managed status lines as features.
+const ISSUE_TYPE = { bug: "缺陷", improvement: "改进" };
+const typeKey = (i) => (i.section === ISSUE_TYPE.bug ? "bug" : i.section === ISSUE_TYPE.improvement ? "improvement" : "");
+const ISSUE_STATUS = [["new", "新提出"], ["modified", "已修改"], ["confirm", "待你确认"], ["doing", "处理中"], ["done", "已解决"], ["released", "已上线"], ["moved", "已转功能"], ["parked", "搁置"]];
+const ISTATUS = Object.fromEntries(ISSUE_STATUS);
+const ISSUE_FILTERS = [["open", "待处理", ["new", "modified", "confirm", "doing"]], ["closed", "已解决", ["done", "released"]], ["moved", "已转功能", ["moved"]], ["parked", "搁置", ["parked"]], ["all", "全部", null]];
+const ISSUE_NOTES = {
+  new: "还没处理。要修时把处理指令发给 AI，它会先给计划。",
+  modified: "AI 记录过之后你又改了内容。让 AI 处理时它会按新内容出计划。",
+  confirm: "AI 已在对话里给出计划。确认后变为「处理中」，AI 才会开始改代码。",
+  doing: "AI 正在处理。",
+  done: "已解决：修复已合入开发主分支。",
+  released: "修复已上线正式站。",
+  moved: "这条改进已转成功能文档里的条目，之后在功能文档里跟踪。",
+  parked: "暂时不处理。",
+};
+function issuePill(i) {
+  const open = (e) => {
+    e.stopPropagation();
+    const key = `issue|${i.id}`;
+    if (popover?.dataset.key === key) { closePopover(); return; }
+    const moves = (MOVES[i.effective] || []).map(([to, label]) => h("button", { class: "small", onclick: async () => {
+      closePopover();
+      try { await api("POST", `/api/issues/${i.id}/status`, { status: to }); toast(`已改为「${ISTATUS[to]}」`); } catch (err) { toast(err.message); }
+    } }, label));
+    openPopover(e.currentTarget, key, [ISTATUS[i.effective], " · ", h("span", { class: "mono" }, i.id), i.date ? ` · ${i.date}` : ""], h("div", { style: "max-width:320px" },
+      h("div", { style: "font-size:12px;line-height:1.6;margin-bottom:8px" }, ISSUE_NOTES[i.effective]),
+      h("div", { class: "bar", style: "display:flex;gap:6px;flex-wrap:wrap" }, moves,
+        h("button", { class: "small", onclick: () => { closePopover(); openIssue(i); } }, "编辑"),
+        ["done", "released", "moved"].includes(i.effective) ? null : h("button", { class: "small", onclick: async () => { closePopover(); await navigator.clipboard.writeText(`处理问题 ${i.id}`); toast("已复制，粘贴到和 AI 的对话里"); } }, "复制处理指令"))));
+  };
+  return h("button", { class: `st pop-chip ${i.effective}`, title: "状态与操作", onclick: open }, ISTATUS[i.effective] || i.effective);
+}
+function renderIssues() {
+  const all = state.issues;
+  const f = state.iss;
+  const filter = ISSUE_FILTERS.find(([k]) => k === f.status) || ISSUE_FILTERS[0];
+  const inStatus = (i) => !filter[2] || filter[2].includes(i.effective);
+  const ofType = (i) => !f.type || typeKey(i) === f.type;
+  const ofModule = (i) => !f.module || i.module === f.module;
+  const mods = [...new Set([...all.map((i) => i.module), ...(state.code?.modules || []).map((m) => m.id)])];
+  const side = h("div", { class: "mods" }, h("div", { class: "grp-h" }, "模块"),
+    h("button", { class: f.module ? "" : "on", onclick: () => { f.module = ""; render(); } }, h("span", {}, "全部模块"), h("span", { class: "c" }, all.filter(inStatus).length || "")),
+    mods.map((id) => {
+      const n = all.filter((i) => i.module === id && inStatus(i)).length;
+      const waiting = all.filter((i) => i.module === id && ["new", "modified"].includes(i.effective)).length;
+      return h("button", { class: `${f.module === id ? "on" : ""} ${n ? "" : "dim"}`, onclick: () => { f.module = id; render(); window.scrollTo(0, 0); } },
+        h("span", {}, modTitle(id)), waiting ? h("span", { class: "rulecount", title: "新提出或已修改" }, waiting) : null, h("span", { class: "c" }, n || ""));
+    }));
+  const chip = (on, label, onclick) => h("button", { class: `chip ${on ? "on" : ""}`, onclick }, label);
+  const base = all.filter(ofModule);
+  const types = h("div", { class: "chips" },
+    chip(!f.type, `全部 ${base.filter(inStatus).length}`, () => { f.type = ""; render(); }),
+    Object.entries(ISSUE_TYPE).map(([k, name]) => chip(f.type === k, `${name} ${base.filter((i) => typeKey(i) === k && inStatus(i)).length}`, () => { f.type = k; render(); })));
+  const statuses = h("div", { class: "chips" }, ISSUE_FILTERS.map(([k, name, list]) => chip(f.status === k, `${name} ${base.filter((i) => ofType(i) && (!list || list.includes(i.effective))).length}`, () => { f.status = k; render(); })));
+  const order = (i) => ISSUE_STATUS.findIndex(([s]) => s === i.effective);
+  const list = base.filter((i) => ofType(i) && inStatus(i) && matches(i.title, i.body, i.id)).sort((a, b) => order(a) - order(b) || (typeKey(a) === "bug" ? 0 : 1) - (typeKey(b) === "bug" ? 0 : 1));
+  const rows = list.map((i) => h("div", { class: "row issue" },
+    h("div", { class: "head" }, issuePill(i),
+      h("span", { class: `tag ${typeKey(i)}` }, i.section || "未分组"),
+      h("span", { class: "name" }, i.title),
+      h("span", { class: "tag mono" }, i.id),
+      f.module ? null : h("span", { class: "tag" }, modTitle(i.module)),
+      i.effective === "moved" && i.note ? h("span", { class: "tag" }, i.note) : null),
+    i.body.trim() ? h("div", { class: "detail doc" }, mdBlocks(i.body)) : null));
+  const info = h("div", { class: "empty", style: "padding:0 0 8px" },
+    `缺陷记哪里坏了，改进记能做得更好但不算新功能的地方，存在 ${CONFIG.issuesDir || "doc/issues"}/<模块>.md。AI 发现问题时会记在这里；要修时点状态复制处理指令发给 AI。会改变用户可见行为的改进确认要做后转成功能条目。`);
+  return [h("div", { class: "map" }, side, h("div", { class: "panel" }, types, statuses, info,
+    rows.length ? rows : h("div", { class: "empty" }, all.length ? "没有符合条件的条目。" : "还没有记录问题或改进。点右上角「记问题」，或让 AI 在发现问题时用 vibedoc issues add 记下来。")))];
+}
+// New item, or editing `item` (title and text; its module and type stay).
+function openIssue(item) {
+  const mods = state.code?.modules || [];
+  const module = h("select", { disabled: !!item }, mods.map((m) => h("option", { value: m.id }, `${m.title}（${m.id}）`)));
+  module.value = item?.module || state.iss.module || mods[0]?.id;
+  const type = h("select", { disabled: !!item }, Object.entries(ISSUE_TYPE).map(([k, name]) => h("option", { value: k }, name)));
+  type.value = item ? typeKey(item) || "bug" : state.iss.type || "bug";
+  const title = h("input", { type: "text", value: item?.title || "" });
+  const body = h("textarea", { style: "min-height:140px" }, item?.body.trim() || "");
+  const hint = () => {
+    title.placeholder = type.value === "bug" ? "一句话说清楚哪里坏了，例如：验证码过期后提示「验证码错误」" : "一句话说清楚哪里可以更好，例如：登录页记住上次的账号";
+    body.placeholder = type.value === "bug" ? "现象、复现步骤、影响范围、期望结果……口语即可" : "现在怎样、希望怎样、为什么……口语即可";
+  };
+  type.addEventListener("change", hint);
+  hint();
+  const err = h("div", { class: "err" });
+  const close = drawer([
+    h("h2", {}, item ? `编辑 ${item.id}` : "记问题"),
+    h("label", {}, "模块"), module,
+    item ? null : h("div", { style: "margin-top:6px" }, newModuleButton((id) => { module.append(h("option", { value: id }, `${modTitle(id)}（${id}）`)); module.value = id; })),
+    h("label", {}, "类型"), type,
+    h("label", {}, "标题"), title,
+    h("label", {}, "说明"), body,
+    err,
+    h("div", { class: "bar" }, h("button", { class: "primary", onclick: async () => {
+      if (!title.value.trim()) { err.textContent = "先写一个标题"; return; }
+      try {
+        const saved = item
+          ? await api("PUT", `/api/issues/${item.id}`, { title: title.value, body: body.value })
+          : await api("POST", "/api/issues", { module: module.value, type: type.value, title: title.value, body: body.value });
+        close();
+        state.view = "issues";
+        render();
+        toast(item ? "已保存" : `已记为 ${saved.id}，写入 ${CONFIG.issuesDir || "doc/issues"}/${saved.module}.md`);
+      } catch (e) { err.textContent = e.message; }
+    } }, "保存")),
+    h("div", { class: "note" }, item ? "AI 处理过的条目改了内容会变成「已修改」。" : "保存后标为「新提出」。AI 不会自动去修：点状态复制处理指令发给 AI，它会先给计划，等你确认再动手。"),
   ]);
   title.addEventListener("input", () => { err.textContent = ""; });
   setTimeout(() => title.focus(), 30);
@@ -2456,12 +2579,12 @@ function render() {
   const main = document.getElementById("main");
   const y = window.scrollY;
   const newBtn = document.getElementById("new-rule");
-  newBtn.textContent = state.view === "features" ? "提新功能" : state.view === "map" && state.mapLayer === "database" ? "新建表" : "新建规则";
+  newBtn.textContent = state.view === "features" ? "提新功能" : state.view === "issues" ? "记问题" : state.view === "map" && state.mapLayer === "database" ? "新建表" : "新建规则";
   if (!PROJECT) {
     main.replaceChildren(h("div", { class: "empty", style: "padding:40px;text-align:center;font-size:14px" }, "还没有项目。点顶栏「＋ 项目」选一个文件夹（可以就地初始化并预选标准模块），或在仓库里运行 vibedoc init。"));
     return;
   }
-  main.replaceChildren(...(state.view === "board" ? renderBoard() : state.view === "graph" ? renderGraph() : state.view === "features" ? renderFeatures() : state.view === "manage" ? renderManage() : state.view === "browse" ? renderBrowse() : state.view.startsWith("plugin:") ? renderPlugin(state.view.slice(7)) : renderMap()));
+  main.replaceChildren(...(state.view === "board" ? renderBoard() : state.view === "graph" ? renderGraph() : state.view === "features" ? renderFeatures() : state.view === "issues" ? renderIssues() : state.view === "manage" ? renderManage() : state.view === "browse" ? renderBrowse() : state.view.startsWith("plugin:") ? renderPlugin(state.view.slice(7)) : renderMap()));
   window.scrollTo(0, y);
 }
 // Delegated so plugin tabs added per project work too.
@@ -2475,6 +2598,7 @@ let searchTimer;
 document.getElementById("search").addEventListener("input", (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { state.search = e.target.value.trim(); render(); }, 150); });
 document.getElementById("new-rule").addEventListener("click", () => {
   if (state.view === "features") return newFeature();
+  if (state.view === "issues") return openIssue();
   if (state.view === "map" && state.mapLayer === "database") { const g = currentGroup("database"); return openTable({ schema: g === ALL_REQUESTS ? "" : g }); }
   newRule();
 });
@@ -2568,6 +2692,7 @@ function connect() {
     render();
   });
   es.addEventListener("tables", async () => { await loadTables(); render(); });
+  es.addEventListener("issues", async () => { await loadIssues(); render(); });
   es.addEventListener("docs", async () => { await Promise.all([loadDocs(), loadIndex()]); state.manage.changelogs = null; if ((state.view === "manage" && !manageBusy()) || state.view === "browse") render(); });
   es.addEventListener("code", async () => { await Promise.all([loadCode(), loadIndex()]); render(); toast("代码有变化，地图已更新"); });
   es.addEventListener("projects", () => loadProjects(false));
@@ -2595,7 +2720,7 @@ function applyProject() {
 }
 async function loadAll() {
   state.browse.file = state.browse.data = null;
-  await Promise.all([loadRules(), loadFeatures(), loadTables(), loadCode(), loadDocs(), loadIndex()]);
+  await Promise.all([loadRules(), loadFeatures(), loadTables(), loadIssues(), loadCode(), loadDocs(), loadIndex()]);
 }
 async function selectProject(id) {
   if (state.feat.edit?.dirty && !confirm("功能文档还有未保存的修改，切换项目会丢失，继续？")) {
@@ -2605,7 +2730,8 @@ async function selectProject(id) {
   PROJECT = id;
   remember("project", id);
   if (location.hash.slice(1) !== id) history.replaceState(null, "", `#${id}`);
-  Object.assign(state, { code: null, rules: [], tables: [], features: { modules: [], items: [] }, docs: null, mapGroup: {}, highlight: null, module: "" });
+  state.iss = { module: "", type: "", status: "open" };
+  Object.assign(state, { code: null, rules: [], tables: [], issues: [], features: { modules: [], items: [] }, docs: null, mapGroup: {}, highlight: null, module: "" });
   state.feat = { module: saved(`featModule:${id}`, ""), status: "" };
   state.graph.group = ""; state.graph.page = ""; state.graph.focus = null;
   state.manage = { ...state.manage, file: null, text: "", changelogs: null, open: new Set() };

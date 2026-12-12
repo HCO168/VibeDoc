@@ -249,10 +249,10 @@ export function scan(root: string, cfg: Config, model = buildModel(root, cfg)): 
     });
   }
 
-  // Feature, rule and table-request items.
+  // Feature, rule, table-request and issue items.
   const kinds = kindsFor(cfg);
   const items: Scan["items"] = new Map();
-  for (const kind of [kinds.rules, kinds.features, kinds.tables]) {
+  for (const kind of [kinds.rules, kinds.features, kinds.tables, kinds.issues]) {
     const store = new RuleStore(root, new Map(), kind);
     for (const it of store.all()) if (it.id) items.set(it.id, { id: it.id, hash: it.hash, title: it.title, module: it.module, kind: kind.tag, status: it.effective, impl: it.meta?.impl ?? [] });
   }

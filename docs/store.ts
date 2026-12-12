@@ -77,7 +77,7 @@ export class DocSystem {
   // A repository-relative path that must stay inside one of the managed document directories.
   safePath(rel: string): string {
     const abs = resolve(this.root, rel);
-    const allowed = [this.cfg.docs.root, this.cfg.docs.human, this.cfg.rulesDir, this.cfg.featuresDir, this.cfg.tablesDir].map((d) => resolve(this.root, d));
+    const allowed = [this.cfg.docs.root, this.cfg.docs.human, this.cfg.rulesDir, this.cfg.featuresDir, this.cfg.tablesDir, this.cfg.issuesDir].map((d) => resolve(this.root, d));
     if (!allowed.some((d) => abs === d || abs.startsWith(d + sep))) throw Object.assign(new Error("只能访问文档目录内的文件"), { status: 403 });
     return abs;
   }

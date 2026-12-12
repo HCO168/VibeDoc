@@ -6,7 +6,7 @@ import { join, dirname, relative, extname } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { buildModel, loadModules } from "./codemap/model.ts";
 import { toJson } from "./codemap/json.ts";
-import { RuleStore, LAYERS, outline, editableText, versionOf, kindsFor, type DocKind, type Layer, type RuleItem } from "./rules/store.ts";
+import { RuleStore, LAYERS, ISSUE_TYPES, outline, editableText, versionOf, kindsFor, type DocKind, type Layer, type RuleItem } from "./rules/store.ts";
 import { specOf, normalize, formatSpec, toSql } from "./tables/spec.ts";
 import { Roadmap } from "./docs/roadmap.ts";
 import { DocSystem } from "./docs/store.ts";
@@ -35,6 +35,7 @@ const view = (r: RuleItem) => ({
   target: r.meta?.target ?? null,
   date: r.meta?.date ?? null,
   impl: r.meta?.impl ?? [],
+  note: r.meta?.note ?? null,
 });
 const tableView = (r: RuleItem) => {
   const spec = specOf(r);
@@ -42,7 +43,7 @@ const tableView = (r: RuleItem) => {
 };
 
 // Status changes the user may make from the board; the AI sets the others through the `vibedoc` commands.
-const HUMAN_MOVES: Record<string, string[]> = { new: ["parked"], parked: ["new"], confirm: ["doing", "new"], modified: [], doing: [], done: [], released: [] };
+const HUMAN_MOVES: Record<string, string[]> = { new: ["parked"], parked: ["new"], confirm: ["doing", "new"], modified: [], doing: [], done: [], released: [], moved: [] };
 const MEDIA: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".pdf": "application/pdf" };
 
 const debounce = (fn: () => void, ms: number) => {
@@ -57,10 +58,11 @@ export class Project {
   id: string;
   root: string;
   cfg: Config;
-  kinds: { rules: DocKind; features: DocKind; tables: DocKind };
+  kinds: { rules: DocKind; features: DocKind; tables: DocKind; issues: DocKind };
   rules: RuleStore;
   features: RuleStore;
   tables: RuleStore;
+  issues: RuleStore;
   docs: DocSystem;
   plugins: LoadedPlugin[] = [];
   pluginErrors: string[] = [];
@@ -82,8 +84,9 @@ export class Project {
     this.features = new RuleStore(root, new Map(), this.kinds.features);
     // Table requests are filed per schema, so their files have no module title.
     this.tables = new RuleStore(root, new Map(), this.kinds.tables);
+    this.issues = new RuleStore(root, new Map(), this.kinds.issues);
     this.docs = new DocSystem(root, this.cfg);
-    this.rules.titles = this.features.titles = this.titles();
+    this.rules.titles = this.features.titles = this.issues.titles = this.titles();
     this.watch();
     this.ready = this.loadPlugins();
   }
@@ -117,7 +120,7 @@ export class Project {
     const defs = loadModules(this.root, c).modules;
     const metadata = new Map(defs.filter(m => m.metadata).map(m => [m.id, moduleMetadata(this.root, m.id, m.metadata!)]));
     return {
-      id: this.id, name: c.name, root: this.root, rulesDir: c.rulesDir, featuresDir: c.featuresDir, tablesDir: c.tablesDir,
+      id: this.id, name: c.name, root: this.root, rulesDir: c.rulesDir, featuresDir: c.featuresDir, tablesDir: c.tablesDir, issuesDir: c.issuesDir,
       migrationsDir: c.codemap?.migrationsDir ?? null, codemap: !!c.codemap, index: !!(c.codemap && c.index), docs: c.docs,
       agents: syncAgents(this.root, c, false, pluginRules(this.plugins)).filter((r) => r.state !== "unchanged").map((r) => r.file),
       plugins: this.plugins.map(({ plugin }) => ({ name: plugin.name, title: plugin.title ?? plugin.name, view: !!plugin.client })),
@@ -170,6 +173,7 @@ export class Project {
     const onRules = debounce(refreshAll(this.rules, "rules"), 250);
     const onFeatures = debounce(refreshAll(this.features, "features"), 250);
     const onTables = debounce(refreshAll(this.tables, "tables"), 250);
+    const onIssues = debounce(refreshAll(this.issues, "issues"), 250);
     const onDocs = debounce(() => {
       this.indexScan = null;
       this.emit("docs");
@@ -179,7 +183,7 @@ export class Project {
       this.indexScan = null;
       this.cfg = loadConfig(this.root);
       this.docs = new DocSystem(this.root, this.cfg);
-      this.rules.titles = this.features.titles = this.titles();
+      this.rules.titles = this.features.titles = this.issues.titles = this.titles();
       this.ready = this.loadPlugins();
       this.ready.then(() => {
         this.emit("code");
@@ -207,6 +211,7 @@ export class Project {
     watchPath(cfg.rulesDir, (f) => f.endsWith(".md") && onRules());
     watchPath(cfg.featuresDir, (f) => f.endsWith(".md") && onFeatures());
     watchPath(cfg.tablesDir, (f) => f.endsWith(".md") && onTables());
+    watchPath(cfg.issuesDir, (f) => f.endsWith(".md") && onIssues());
     for (const d of new Set([cfg.docs.root, cfg.docs.human, ...(cfg.docs.roadmap.startsWith(`${cfg.docs.root}/`) ? [] : [cfg.docs.roadmap])])) watchPath(d, () => onDocs());
     if (cfg.codemap) {
       const dirs = [...cfg.codemap.crates.map((c) => `${c.dir}/src`), ...(cfg.codemap.migrationsDir ? [cfg.codemap.migrationsDir] : []), ...cfg.codemap.frontendRoots, ...cfg.watch];
@@ -229,7 +234,7 @@ export class Project {
   // Requests under /api/p/<id>; `path` starts with "/". Writes arrive authenticated; `data` is parsed JSON,
   // or the raw bytes for an upload.
   handle(req: IncomingMessage, res: ServerResponse, path: string, query: URLSearchParams, data: any): void {
-    const { rules, features, tables, docs } = this;
+    const { rules, features, tables, issues, docs } = this;
     const plug = /^\/plugins\/([a-z0-9-]+)\/(.+)$/.exec(path);
     if (plug) return this.handlePlugin(req, res, plug[1], plug[2], query, data);
     const roadmap = new Roadmap(this.root, this.cfg.docs.roadmap);
@@ -241,6 +246,7 @@ export class Project {
       if (path === "/rules") return send(res, 200, { items: rules.all().map(view) });
       if (path === "/features") return send(res, 200, this.featureDoc());
       if (path === "/tables") return send(res, 200, { items: tables.all().map(tableView) });
+      if (path === "/issues") return send(res, 200, { items: issues.all().map(view) });
       if (path === "/docs") return send(res, 200, docs.overview());
       if (path === "/docs/changelogs") return send(res, 200, { items: docs.changelogs(Number(query.get("limit") ?? 400)) });
       if (path === "/docs/file") {
@@ -335,6 +341,13 @@ export class Project {
       features.replaceText(docPut[1], String(data.text ?? ""), String(data.version ?? ""));
       return done("features", 200, { success: true });
     }
+    // ---------- issues: the type picks the `##` section ----------
+    if (req.method === "POST" && path === "/issues") {
+      if (!known(data.module)) return send(res, 400, { error: "未知模块" });
+      const section = ISSUE_TYPES[String(data.type)];
+      if (!section) return send(res, 400, { error: "类型只能是缺陷或改进" });
+      return done("issues", 201, view(issues.add(data.module, section, String(data.title ?? ""), String(data.body ?? ""), null)));
+    }
     // ---------- table requests: the board sends a structured spec and the server writes the Markdown ----------
     if (req.method === "POST" && path === "/tables/preview") {
       const spec = normalize(data.spec, false);
@@ -359,15 +372,15 @@ export class Project {
       tables.remove(tableEdit[1]);
       return done("tables", 200, { success: true });
     }
-    // ---------- shared edit / status for rules, features and tables ----------
-    const edit = /^\/(rules|features)\/([a-z0-9_]+-f?\d+)$/.exec(path);
+    // ---------- shared edit / status for rules, features, tables and issues ----------
+    const edit = /^\/(rules|features|issues)\/([a-z0-9_]+-[fi]?\d+)$/.exec(path);
     if (req.method === "PUT" && edit) {
-      const s = edit[1] === "rules" ? rules : features;
+      const s = edit[1] === "rules" ? rules : edit[1] === "issues" ? issues : features;
       return done(edit[1], 200, view(s.edit(edit[2], String(data.title ?? ""), String(data.body ?? ""))));
     }
-    const move = /^\/(rules|features|tables)\/([a-z0-9_]+-[ft]?\d+)\/status$/.exec(path);
+    const move = /^\/(rules|features|tables|issues)\/([a-z0-9_]+-[fti]?\d+)\/status$/.exec(path);
     if (req.method === "POST" && move) {
-      const s = move[1] === "rules" ? rules : move[1] === "features" ? features : tables;
+      const s = move[1] === "rules" ? rules : move[1] === "features" ? features : move[1] === "issues" ? issues : tables;
       const current = s.find(move[2]);
       if (!HUMAN_MOVES[current.effective]?.includes(data.status)) return send(res, 409, { error: "这个状态需要由 AI 设置" });
       const item = s.setStatus(move[2], data.status);

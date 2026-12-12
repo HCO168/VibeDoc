@@ -4,7 +4,7 @@
 //                                   starting from standard modules (with --features also their feature document drafts)
 //   vibedoc serve [--only]          start the board for every registered project (--only: just this repository)
 //   vibedoc add [路径] | remove <路径或编号> | projects    manage the projects the board shows
-//   vibedoc rules|features|tables <命令>                   status commands for rules, feature documents and table requests
+//   vibedoc rules|features|tables|issues <命令>            status commands for rules, feature documents, table requests and issues
 //   vibedoc changelog|question|todo|totest|agents <命令>   document system commands (see docs/cli.ts)
 //   vibedoc codemap <命令>           code map generation and queries (needs `codemap` in the config)
 //   vibedoc index <命令>             AI index, freshness ledger and completion gate (needs `codemap` and `index`)
@@ -30,7 +30,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 // 源码运行时是 .ts，npm 包里运行的是 build.ts 编译出的 .js
 const EXT = extname(fileURLToPath(import.meta.url));
 const [command, ...rest] = process.argv.slice(2);
-const SUBCOMMANDS: Record<string, string> = { serve: "server", rules: "rules/cli", features: "features/cli", tables: "tables/cli", codemap: "codemap/cli", index: "index/cli" };
+const SUBCOMMANDS: Record<string, string> = { serve: "server", rules: "rules/cli", features: "features/cli", tables: "tables/cli", issues: "issues/cli", codemap: "codemap/cli", index: "index/cli" };
 const DOC_COMMANDS = new Set(["changelog", "question", "todo", "totest", "agents", "roadmap"]);
 
 // Files `init` creates when missing: [path, template under templates/scaffold].
@@ -49,6 +49,7 @@ function scaffold(cfg: Config): [string, string][] {
     ...d.contracts.map((c): [string, string] => [`${c}/README.md`, "contracts-README.md"]),
     [`${cfg.featuresDir}/README.md`, "features-README.md"],
     [`${cfg.tablesDir}/README.md`, "tables-README.md"],
+    [`${cfg.issuesDir}/README.md`, "issues-README.md"],
     [d.todo, "todo.md"],
     [d.goals, "goals.md"],
     [`${d.roadmap}/README.md`, "roadmap-README.md"],
@@ -232,6 +233,6 @@ if (command === "init" || command === "preset") {
   process.argv = [process.argv[0], join(here, SUBCOMMANDS[command] + EXT), ...rest];
   await import(join(here, SUBCOMMANDS[command] + EXT));
 } else if (!(await pluginCommand(command))) {
-  console.log("用法：vibedoc init | serve [--only] | add | remove | projects | preset list|show | module add|catalog | plugins [add|new] | skill install|path | web [on|off] | rules | features | tables | changelog | question | todo | roadmap | totest | agents | codemap | index | <插件命令>");
+  console.log("用法：vibedoc init | serve [--only] | add | remove | projects | preset list|show | module add|catalog | plugins [add|new] | skill install|path | web [on|off] | rules | features | tables | issues | changelog | question | todo | roadmap | totest | agents | codemap | index | <插件命令>");
   process.exitCode = command ? 1 : 0;
 }

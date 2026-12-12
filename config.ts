@@ -45,6 +45,8 @@ export type Config = {
   rulesDir: string;
   featuresDir: string;
   tablesDir: string;
+  // Problems and improvements per module (`vibedoc issues`).
+  issuesDir: string;
   // Module list for grouping: a modules.yaml (see README) and/or inline { id: title }.
   modulesFile: string | null;
   modules: Record<string, string>;
@@ -114,6 +116,7 @@ export function loadConfig(root: string): Config {
     rulesDir: str(raw.rulesDir, `${human}/rules`),
     featuresDir: str(raw.featuresDir, `${docRoot}/features`),
     tablesDir: str(raw.tablesDir, `${docRoot}/table-changes`),
+    issuesDir: str(raw.issuesDir, `${docRoot}/issues`),
     modulesFile: typeof raw.modulesFile === "string" ? raw.modulesFile : null,
     modules: raw.modules && typeof raw.modules === "object" ? Object.fromEntries(Object.entries(raw.modules).map(([k, v]) => [k, String(v)])) : {},
     codemap: cm

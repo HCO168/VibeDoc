@@ -27,6 +27,7 @@
 | 交付说明 | `doc/human/deliverable/` | AI，按你的要求 |
 | 功能与架构文档 | `doc/features/<模块>.md` | AI 撰写，你可直接改 |
 | 表变更 | `doc/table-changes/<schema>.md` | 你提出，AI 写迁移 |
+| 问题与改进 | `doc/issues/<模块>.md` | 你或 AI 记录，AI 按你的指令处理 |
 | 行为规范、接口与数据契约 | `doc/behavior/`、`doc/backend/`、`doc/tables/` | AI |
 | 路线图 | `doc/roadmap/<编号>.md` | 你和 AI，可在看板编辑 |
 | 待办、目标记录、待验收 | `doc/todo.md`、`doc/goal_logs.md`、`doc/totest/` | AI |
@@ -40,6 +41,7 @@
 
 - **规则看板**：规则按 新提出、待你确认、进行中、已修改、已实现 分列，另有搁置区；卡片可编辑，待你确认的可「确认计划，开始做」或「退回」。
 - **功能文档**：整篇渲染阅读，每条功能旁显示状态（新提出、待你确认、开发中、已持久化、已上线、已修改、搁置）；「编辑文档」或双击正文整篇编辑，⌘／Ctrl+S 保存，按标题保留每条功能的编号与状态；编辑时每条功能按状态着底色、左侧标出状态（已持久化、新提出等），并随输入实时预判保存后的状态：新写的 `###` 是新提出，改动已确认、开发中、已持久化或已上线的条目会变成已修改。「提新功能」快速提一条。
+- **问题与改进**：按模块列出缺陷（哪里坏了）和改进（能用但可以更好、不算新功能），可按类型和状态（待处理、已解决、已转功能、搁置）筛选；「记问题」新增，点状态可确认计划、搁置、编辑或复制处理指令。AI 干活时发现但不在当前任务里修的问题会用 `vibedoc issues add` 记在这里；会改变用户可见行为的改进确认要做后转成功能条目，标为「已转功能」。
 - **项目管理**：总览按「定义范围 → 规划功能 → 跟踪开发 → 验收与交付」汇总进度并提供入口；路线图（里程碑、目标日期、负责人、依赖和发布检查）；待决问题（直接作答）、待办看板（新增、移动、填写验收证据后完成）、待验收、目标记录、变更日志（按日期、可搜索、点开看全文）、需求原话（新建与编辑）、UI 草图（上传图片或 PDF、缩略图浏览）、交付说明、文档入口；AI 规则区块过期时顶部提醒。
 - **代码地图**（需配置 `codemap`）：前端、API、后端、数据库、结构体五个标签，各按自己的方式分组；接口直接显示请求与响应字段；每行可「提要求」写规则，或在关系图中查看。「数据库」标签里可以「新建表」「改表」，表单旁实时显示 SQL 草稿。
 - **关系图**（需配置 `codemap`）：页面 → 接口（递归展开数据体）→ 处理函数调用链 → 读写的表；也可从任一接口、函数、结构体或表出发。
@@ -164,7 +166,7 @@ vibedoc serve       # 或打开 VibeDoc App
 | `git.promotion` | 发布链：第一个是集成分支，最后一个是发布分支，默认 `["dev", "main"]` |
 | `git.branchPrefix` | AI 任务分支前缀，默认 `codex/` |
 | `docs.root` | AI 维护区根目录，默认 `doc`；其余位置默认在它下面，也可单独指定：`human`、`requests`、`sketches`、`questions`、`deliverables`、`behavior`、`contracts`（数组）、`todo`、`roadmap`、`goals`、`totest`、`changelogs`、`deploylogs`（部署与验收记录，默认 `doc/deploy_logs`）、`expired` |
-| `rulesDir`、`featuresDir`、`tablesDir` | 规则、功能文档、表变更目录，默认 `doc/human/rules`、`doc/features`、`doc/table-changes` |
+| `rulesDir`、`featuresDir`、`tablesDir`、`issuesDir` | 规则、功能文档、表变更、问题与改进目录，默认 `doc/human/rules`、`doc/features`、`doc/table-changes`、`doc/issues` |
 | `modules` | 模块 `id → 标题`；只用文档功能时这样列出即可 |
 | `modulesFile` | 可选，`modules.yaml`：除标题外还声明每个模块拥有哪些代码文件（代码地图用来归属文件，格式见下） |
 | `codemap` | 可选，启用代码地图与关系图 |
@@ -270,6 +272,9 @@ vibedoc rules list [--all] | show <id> | confirm <id> | start <id> | mark <id> [
 vibedoc features list [--all] [模块] | show <id> | set <状态> <id...> [--impl a,b] [--skip 原因] | summary [模块] | refresh
 vibedoc features add <模块> --title <标题> [--section <分组>] [--body <正文>] | id <模块>
 vibedoc tables list [--all] [schema] | show <id> | sql <id> | set <状态> <id...> | refresh
+vibedoc issues list [--all] [--type bug|improvement] [模块] | show <id> | summary [模块] | refresh | id <模块>
+vibedoc issues add <模块> --type bug|improvement --title <标题> [--body <正文>]
+vibedoc issues set <状态> <id...> [--impl a,b] [--skip 原因] [--to <功能编号>]   # moved（已转功能）需要 --to
 vibedoc changelog new --role <职责头衔> --slug <英文短名> [--generic] | list [N]
 vibedoc question list | add "<问题>" [--body "<说明>"] | resolve <编号>
 vibedoc todo list [--numbered] | add <backlog|doing|testing> "<内容>"
@@ -313,7 +318,7 @@ vibedoc index generate | stale [模块] [--bare] [--blank] | ack <目标>... | s
 | `web.ts` | 网页版可连接的网站、跨域与本机请求检查、`vibedoc web` |
 | `rules/store.ts` | 规则、功能文档与表变更的解析、编号、状态行与哈希、整篇保存、原文不变性校验 |
 | `rules/ids.ts` | 条目编号分配：同一仓库所有工作树共用的账本与文件锁 |
-| `rules/cli.ts`、`features/cli.ts`、`tables/cli.ts` | 状态命令 |
+| `rules/cli.ts`、`features/cli.ts`、`tables/cli.ts`、`issues/cli.ts` | 状态命令 |
 | `tables/spec.ts` | 表变更条目的格式：字段表与约束的解析和写回、SQL 草稿、是否已在迁移中 |
 | `docs/roadmap.ts` | 里程碑 Markdown、依赖检查和版本冲突保护 |
 | `docs/store.ts`、`docs/cli.ts` | 变更日志、待决问题、待办、待验收、需求与草图的读写和命令 |

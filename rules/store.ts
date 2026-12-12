@@ -64,9 +64,22 @@ export const TABLES: DocKind = {
   tracked: ["confirm", "doing", "done"], idPart: "t", layered: false,
   intro: "> 数据库表变更：提出要新建或修改的表，AI 按条目写迁移。格式与状态见 `doc/table-changes/README.md`。",
 };
+// Problems and improvements: per module, `## 缺陷` (what is broken) and `## 改进` (works, could be better without
+// being a new feature). An improvement that changes user-facing behavior becomes a feature item and is `moved`.
+export const ISSUE_STATUSES = ["new", "confirm", "doing", "done", "released", "parked", "moved"] as const;
+export const ISSUE_TYPES: Record<string, string> = { bug: "缺陷", improvement: "改进" };
+export const ISSUES: DocKind = {
+  tag: "issue", dir: "doc/issues", statuses: ISSUE_STATUSES,
+  names: { new: "新提出", confirm: "待你确认", doing: "处理中", modified: "已修改", done: "已解决", released: "已上线", parked: "搁置", moved: "已转功能" },
+  icons: { new: "⚪", confirm: "🟣", doing: "🔵", modified: "🟠", done: "🟢", released: "🚀", parked: "⏸", moved: "↗️" },
+  tracked: ["confirm", "doing", "done", "released"], idPart: "i", layered: false,
+  // A new file starts with both sections, so bugs always come before improvements.
+  intro: "> 问题与改进：「## 缺陷」记哪里坏了，「## 改进」记能做得更好但不算新功能的地方。格式与状态见 `doc/issues/README.md`。\n\n## 缺陷\n\n## 改进",
+};
 // The kinds with the directories a repository configures.
-export function kindsFor(cfg: { rulesDir: string; featuresDir: string; tablesDir: string }): { rules: DocKind; features: DocKind; tables: DocKind } {
+export function kindsFor(cfg: { rulesDir: string; featuresDir: string; tablesDir: string; issuesDir: string }): { rules: DocKind; features: DocKind; tables: DocKind; issues: DocKind } {
   return {
+    issues: { ...ISSUES, dir: cfg.issuesDir, intro: ISSUES.intro.replace("doc/issues", cfg.issuesDir) },
     rules: { ...RULES, dir: cfg.rulesDir },
     features: { ...FEATURES, dir: cfg.featuresDir, intro: FEATURES.intro.replace("doc/features", cfg.featuresDir) },
     tables: { ...TABLES, dir: cfg.tablesDir, intro: TABLES.intro.replace("doc/table-changes", cfg.tablesDir) },

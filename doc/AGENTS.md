@@ -5,7 +5,7 @@
 
 - `doc/human/` 是用户区：`doc/human/ui-sketch/` 与 `doc/human/requests/` 中的草图和需求原话由用户提供，AI 只读，不得修改、重命名、移动或删除；实现依据写入正式文档并注明原件路径。`doc/human/rules/` 是用户的逻辑规则，AI 只能通过 `vibedoc rules` 改状态行，格式见 `doc/human/rules/README.md`。`doc/human/open_questions.md` 由 AI 用 `vibedoc question add` 新增待决问题，用户在看板或文件里作答；答复后 AI 把结论写入 `doc/behavior/*`，再用 `vibedoc question resolve` 删除该条。`doc/human/deliverable/` 仅按用户要求更新。
 - 涉及 UI 或产品需求的任务，先查看 `doc/human/ui-sketch/`、`doc/human/requests/` 中相关内容。
-- 其余目录由 AI 维护：`doc/behavior/` 行为、`doc/backend/`、`doc/tables/` 接口与数据契约、`doc/todo.md`／`doc/goal_logs.md`／`doc/totest/` 进度与交接、`doc/change_logs/` 变更历史、`doc/deploy_logs/` 部署与验收记录（按日期，只作历史查询，不是前置阅读）、`doc/expired/` 失效文档；这三处不进 AI 索引，也不加 refs。`doc/features/` 是按模块的功能与架构文档：AI 撰写正文，用户可直接修改；状态行只通过 `vibedoc features` 改，AI 每次改写正文后用 `set` 记录，不改写处于「已修改」的条目；用户直接在对话里提出的功能新增、修改或删除同样要先写进对应条目再实现，格式见 `doc/features/README.md`。`doc/table-changes/` 是用户提出的表变更，只通过 `vibedoc tables` 改状态，格式见 `doc/table-changes/README.md`。新增或移动文档时同步更新 `doc/README.md` 索引。
+- 其余目录由 AI 维护：`doc/behavior/` 行为、`doc/backend/`、`doc/tables/` 接口与数据契约、`doc/todo.md`／`doc/goal_logs.md`／`doc/totest/` 进度与交接、`doc/change_logs/` 变更历史、`doc/deploy_logs/` 部署与验收记录（按日期，只作历史查询，不是前置阅读）、`doc/expired/` 失效文档；这三处不进 AI 索引，也不加 refs。`doc/features/` 是按模块的功能与架构文档：AI 撰写正文，用户可直接修改；状态行只通过 `vibedoc features` 改，AI 每次改写正文后用 `set` 记录，不改写处于「已修改」的条目；用户直接在对话里提出的功能新增、修改或删除同样要先写进对应条目再实现，格式见 `doc/features/README.md`。`doc/table-changes/` 是用户提出的表变更，只通过 `vibedoc tables` 改状态，格式见 `doc/table-changes/README.md`。`doc/issues/` 是按模块的问题与改进（「## 缺陷」「## 改进」），AI 发现当前任务不修的问题用 `vibedoc issues add` 记下，状态只通过 `vibedoc issues` 改，格式见 `doc/issues/README.md`。新增或移动文档时同步更新 `doc/README.md` 索引。
 
 ## 写作与跟踪
 

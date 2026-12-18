@@ -7,8 +7,10 @@
 // from that branch see them; a push that loses a race is rebased once and retried.
 //
 // The branch is the integration branch (`git.promotion[0]`, usually dev) unless chosen otherwise on this machine
-// (settings.json `boardBranches`, keyed by repository root). Without a remote copy of the branch the registered
-// folder itself is used when it has that branch checked out, as before; any other local branch is shown read-only.
+// (settings.json `boardBranches`, keyed by repository root). Whichever is newer is shown: the registered folder is
+// used as is when it has the branch checked out and is not behind origin (work done right in that folder, not yet
+// pushed), and the board checkout when the folder is behind or elsewhere. Without a remote copy of the branch the
+// folder is used, except that a different local branch chosen on purpose is shown read-only.
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
@@ -22,7 +24,7 @@ const run = promisify(execFile);
 const REFRESH_MS = 60_000;
 const COMMIT_DELAY_MS = 1_500;
 
-export type BoardStatus = "local" | "readonly" | "synced" | "pending" | "pushing" | "error";
+export type BoardStatus = "local" | "behind" | "readonly" | "synced" | "pending" | "pushing" | "error";
 
 const gitSync = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const git = async (cwd: string, ...args: string[]) => (await run("git", args, { cwd, maxBuffer: 16 * 1024 * 1024 })).stdout.trim();
@@ -45,9 +47,12 @@ export const boardsDir = () => join(process.env.XDG_CACHE_HOME || join(homedir()
 
 /** The branch the board shows for this repository: the one chosen on this machine, else the integration branch. */
 export function boardBranch(repo: string, cfg: Config): string {
-  const chosen = (readSettings().boardBranches as Record<string, unknown> | undefined)?.[repo];
-  return typeof chosen === "string" && chosen ? chosen : cfg.git.promotion[0];
+  return chosenBranch(repo) ?? cfg.git.promotion[0];
 }
+const chosenBranch = (repo: string): string | null => {
+  const chosen = (readSettings().boardBranches as Record<string, unknown> | undefined)?.[repo];
+  return typeof chosen === "string" && chosen ? chosen : null;
+};
 
 export function setBoardBranch(repo: string, branch: string) {
   const all = { ...((readSettings().boardBranches as Record<string, string> | undefined) ?? {}) };
@@ -68,33 +73,46 @@ export class Board {
   readonly branch: string;
   /** Where the project's files are read and written. */
   readonly dir: string;
-  /** Pushes to origin/<branch> (otherwise the folder is used as is). */
+  /** Reads and writes the board checkout and pushes to origin/<branch>; otherwise the folder is used as is. */
   readonly remote: boolean;
+  /** The folder is used while origin/<branch> exists: a refresh reports when the folder falls behind. */
+  private tracking = false;
   status: BoardStatus;
   error = "";
   private onChange: () => void;
+  // Called when the folder in use falls behind origin, so the owner can reopen the project on the board checkout.
+  private onBehind: () => void;
   private timer: ReturnType<typeof setInterval> | null = null;
   private commitTimer: ReturnType<typeof setTimeout> | null = null;
   private busy: Promise<void> = Promise.resolve();
   private closed = false;
 
-  constructor(repo: string, cfg: Config, onChange: () => void, branch = boardBranch(repo, cfg)) {
+  constructor(repo: string, cfg: Config, onChange: () => void, onBehind: () => void = () => {}, branch = boardBranch(repo, cfg)) {
     this.repo = repo;
     this.branch = branch;
     this.onChange = onChange;
+    this.onBehind = onBehind;
     const inGit = tryGit(repo, "rev-parse", "--is-inside-work-tree") === "true";
     const hasRemote = inGit && tryGit(repo, "rev-parse", "--verify", "--quiet", `refs/remotes/origin/${branch}`) !== null;
     const current = inGit ? tryGit(repo, "branch", "--show-current") : null;
-    if (!hasRemote) {
+    const folderCurrent = current === branch && (!hasRemote || tryGit(repo, "merge-base", "--is-ancestor", `origin/${branch}`, "HEAD") !== null);
+    if (!hasRemote || folderCurrent) {
       this.remote = false;
       const local = inGit && tryGit(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`) !== null;
-      if (!inGit || !local || current === branch) {
-        // Not a Git repository, no such branch, or the folder already has it checked out: use the folder.
-        this.dir = repo;
-        this.status = "local";
-      } else {
+      if (inGit && local && current !== branch && chosenBranch(repo) === branch) {
         this.dir = this.ensureWorktree(branch);
         this.status = "readonly";
+        return;
+      }
+      // Not a Git repository, a branch only on this machine that is checked out here, an integration branch the
+      // repository does not have (a stale `git.promotion`), or a folder at least as new as origin: use the folder.
+      this.dir = repo;
+      this.status = "local";
+      if (hasRemote) {
+        this.tracking = true;
+        this.timer = setInterval(() => void this.refresh(), REFRESH_MS);
+        this.timer.unref?.();
+        setTimeout(() => void this.refresh(), 0);
       }
       return;
     }
@@ -104,6 +122,7 @@ export class Board {
     this.timer = setInterval(() => void this.refresh(), REFRESH_MS);
     this.timer.unref?.();
     if (this.status === "pending") this.queue(() => this.push());
+    else setTimeout(() => void this.refresh(), 0);
   }
 
   /** A detached worktree of `ref` in the cache, reused across restarts. */
@@ -193,6 +212,15 @@ export class Board {
 
   /** Fetch the branch and move the checkout to it when nothing of the board's own is waiting. */
   refresh(): Promise<void> {
+    if (this.tracking && !this.closed) {
+      // Using the folder: only say when others have pushed past it (reloading the project then switches to the board checkout).
+      return this.queue(async () => {
+        await git(this.dir, ...noHooks(), "fetch", "-q", "origin", this.branch);
+        const behind = tryGit(this.dir, "merge-base", "--is-ancestor", `origin/${this.branch}`, "HEAD") === null;
+        this.set(behind ? "behind" : "local");
+        if (behind) this.onBehind();
+      });
+    }
     if (!this.remote || this.closed) return Promise.resolve();
     return this.queue(async () => {
       await git(this.dir, ...noHooks(), "fetch", "-q", "origin", this.branch);

@@ -47,12 +47,21 @@ function loadProjects() {
   for (const [id, root] of wanted) {
     if (projects.has(id)) continue;
     try {
-      projects.set(id, new Project(id, root, !only));
+      projects.set(id, new Project(id, root, !only, () => reopen(id)));
     } catch (error) {
       console.error(`vibedoc: 无法加载 ${root}: ${(error as Error).message}`);
     }
   }
   for (const p of projects.values()) p.emit("projects");
+}
+// Reopens a project so its board picks the newest copy again (board.ts), keeping the open pages' live connection.
+function reopen(id: string) {
+  const p = projects.get(id);
+  if (!p) return;
+  p.emit("reopen");
+  p.close();
+  projects.delete(id);
+  loadProjects();
 }
 loadProjects();
 if (!only) {
@@ -151,9 +160,7 @@ const server = createServer(async (req, res) => {
         if (typeof branch !== "string" || !listBranches(project.repo).includes(branch)) return send(res, 400, { error: "没有这个分支" });
         if (project.board?.unpushed()) return send(res, 409, { error: `看板在 ${project.board.branch} 上还有未推送的修改，等推送完成再切换` });
         setBoardBranch(project.repo, branch);
-        project.close();
-        projects.delete(scoped[1]);
-        loadProjects();
+        reopen(scoped[1]);
         return send(res, 200, projects.get(scoped[1])?.info() ?? {});
       }
       let data: any = {};

@@ -909,7 +909,17 @@ test("the board reads and writes the integration branch through its own checkout
     }
     assert.fail(`timed out waiting for ${what}`);
   };
-  await wait(async () => (await api("GET", "/api/projects")).json.projects.some((p: any) => p.id === "branchy"), "the project to load");
+  const loaded = async () => (await api("GET", "/api/projects")).json.projects.some((p: any) => p.id === "branchy");
+  // While the folder was registered it was as new as origin, so the board used it directly; register it again now
+  // that it is behind, as a restart would.
+  await wait(loaded, "the project to load");
+  assert.equal((await api("GET", "/api/p/branchy/board")).json.status, "local");
+  vibedoc(tmp, "remove", "branchy");
+  await wait(async () => !(await loaded()), "the project to unload");
+  assert.equal(vibedoc(C, "add").code, 0);
+  await wait(loaded, "the project to load again");
+  // The folder is used first, then the first fetch finds it behind and the project reopens on the board checkout.
+  await wait(async () => (await api("GET", "/api/p/branchy/board")).json.remote === true, "the switch to the board checkout");
   const board = await api("GET", "/api/p/branchy/board");
   assert.equal(board.json.branch, "dev");
   assert.equal(board.json.remote, true);

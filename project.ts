@@ -81,10 +81,11 @@ export class Project {
 
   // `useBoard`: read the chosen branch through a board checkout (board.ts); off for `vibedoc serve --only`, which
   // serves the folder it runs in.
-  constructor(id: string, repo: string, useBoard = true) {
+  // `reopen` is called when the folder in use falls behind origin; the server then reopens the project.
+  constructor(id: string, repo: string, useBoard = true, reopen: () => void = () => {}) {
     this.id = id;
     this.repo = repo;
-    this.board = useBoard ? new Board(repo, loadConfig(repo), () => this.emit("board", this.board!.info())) : null;
+    this.board = useBoard ? new Board(repo, loadConfig(repo), () => this.emit("board", this.board!.info()), reopen) : null;
     const root = this.board?.dir ?? repo;
     this.root = root;
     this.cfg = loadConfig(root);

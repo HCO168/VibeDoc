@@ -457,7 +457,7 @@ export function writeIndex(root: string, cfg: Config, s: Scan): string[] {
   const all = counts(s);
   const lines = [
     `# ${cfg.name} AI 索引总览 — 由 \`vibedoc index generate\` 生成，不要手改。`,
-    `# 先读这份，再按模块读 ${cfg.index!.dir}/<模块>.txt（每个源文件一行），需要精确调用关系时用 \`vibedoc codemap fn|route\`。`,
+    `# 按模块定位，再搜 ${cfg.index!.dir}/<模块>.txt 的路径、符号和引用行。单文件可用 \`vibedoc index show <路径>\`，精确调用关系用 \`vibedoc codemap fn|route\`。`,
     `# 过期：函数注释 ${all.staleFns}，索引行 ${all.staleEntries}，文档小节 ${all.staleSections}，失效引用 ${all.broken}；未写 role 的文件 ${all.blank}/${all.files}。明细：\`vibedoc index stale\`。`,
     "",
   ];

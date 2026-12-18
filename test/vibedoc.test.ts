@@ -650,10 +650,13 @@ test("AI index: generation, freshness ledger and the completion gate", () => {
 
   // The rule blocks tell the AI about the index and the completion chain only when it is configured.
   vibedoc(G, "agents", "sync");
-  assert.match(read(join(G, "AGENTS.md")), /`doc\/index\/` is the AI index[\s\S]*vibedoc index check <id>/);
+  const guidance = read(join(G, "AGENTS.md"));
+  assert.match(guidance, /doc\/index\/INDEX.txt[\s\S]*vibedoc index show <路径>[\s\S]*vibedoc index check <id>/);
+  assert.match(read(join(G, "doc/index/INDEX.txt")), /vibedoc index show <路径>/);
+  assert.doesNotMatch(guidance, /\{\{/);
   assert.match(read(join(G, "doc/AGENTS.md")), /`doc\/index\/` 是 AI 索引/);
   assert.match(read(join(G, "doc/AGENTS.md")), /`doc\/behavior\/old\/` 部署与验收记录/);
-  assert.doesNotMatch(read(join(A, "AGENTS.md")), /AI index/);
+  assert.doesNotMatch(read(join(A, "AGENTS.md")), /vibedoc index show|vibedoc index check/);
 });
 
 test("server: document and code browser", async () => {

@@ -4,6 +4,15 @@
 - 涉及 UI 或产品需求的任务，先查看 `{{docs.sketches}}/`、`{{docs.requests}}/` 中相关内容。
 - 其余目录由 AI 维护：`{{docs.behavior}}/` 行为、{{contractsList}} 接口与数据契约、`{{docs.todo}}`／`{{docs.goals}}`／`{{docs.totest}}/` 进度与交接、`{{docs.changelogs}}/` 变更历史、`{{docs.deploylogs}}/` 部署与验收记录（按日期，只作历史查询，不是前置阅读）、`{{docs.expired}}/` 失效文档；这三处不进 AI 索引，也不加 refs。`{{featuresDir}}/` 是按模块的功能与架构文档：AI 撰写正文，用户可直接修改；状态行只通过 `vibedoc features` 改，AI 每次改写正文后用 `set` 记录，不改写处于「已修改」的条目；用户直接在对话里提出的功能新增、修改或删除同样要先写进对应条目再实现，格式见 `{{featuresDir}}/README.md`。`{{tablesDir}}/` 是用户提出的表变更，只通过 `vibedoc tables` 改状态，格式见 `{{tablesDir}}/README.md`。`{{issuesDir}}/` 是按模块的问题与改进（「## 缺陷」「## 改进」），AI 发现当前任务不修的问题用 `vibedoc issues add` 记下，状态只通过 `vibedoc issues` 改，格式见 `{{issuesDir}}/README.md`。{{#codemap}}`{{codemap.outDir}}/` 是代码生成的代码地图，只维护模块清单与 `README.md`，其余文件不手改、不提交。{{/codemap}}{{#index}}`{{index.dir}}/` 是 AI 索引：`INDEX.txt` 与各模块 `.txt` 由 `vibedoc index generate` 生成，AI 只改每行的 `role` 与 `note`；`ledger.json` 是过期账本，随改动提交，不手改。行为与契约文档的小节在标题下用 `<!-- refs: ... -->` 写明它描述的条目编号、函数（`文件::函数名`）、源码路径和表（`table:schema.table`）；引用对象变了而正文没改时，该小节会被标为过期，完成条目前必须更新或用 `vibedoc index ack` 确认。{{/index}}新增或移动文档时同步更新 `{{docs.root}}/README.md` 索引。
 
+## 按条目操作
+
+- 新编号由跨工作树账本分配。用 add、写三级标题后 refresh 或 `vibedoc features id <模块>`，禁止自编、复制或手改状态标记。list 报重复时询问用户保留哪项。
+- 处理已有请求先用对应的 `vibedoc` 命令 list/show，聊天给方案，置 confirm，用户批准或看板进入进行中后才开始。规则用 `rules confirm` → `rules start` → `rules mark <id> --impl <文件::函数,...>`。功能、问题、表变更分别用 features、issues、tables 的 `set confirm` → `set doing` → `set done`。合入 `{{git.integration}}` 才记 done，功能与问题在生产上线后记 released，完成时功能和问题也要传 `--impl`。
+- 对话功能先更新对应条目或 `vibedoc features add <模块> --title <标题>`，等批准时 set confirm，开始时 set doing。每次重写用 set 记录，删除功能时移除条目。功能概述不含代码细节，不覆盖行为与契约。
+- 问题登记用 `vibedoc issues add <模块> --type bug|improvement --title <标题> --body <说明>`，写明症状、复现、影响、预期。改进涉及用户可见行为时先建功能再 `vibedoc issues set moved <id> --to <功能编号>`。
+- 表变更用 show 查看 SQL 草稿，遵循项目迁移规范，补权限、索引和策略，遇到规则或现有结构冲突先询问。严禁修改用户条目正文。
+{{#index}}- 仅修改索引行的 role（职责）、note（约束与陷阱），用{{language}}且不含 ` | `。在小节标题下加 `<!-- refs: <条目编号> <文件::函数> <路径> table:<schema.table> -->`。完成门禁会检查并刷新索引，描述仍准确才用 `vibedoc index ack <目标>`，确实无需更新才用 `--skip "<理由>"` 并留痕。
+{{/index}}
 ## 写作与跟踪
 
 - 所有文档正文一律使用{{language}}。代码标识符、文件路径、API 路径、HTTP 方法、字段名、环境变量、命令、日志原文和代码块保持技术原文。已有的其他语言段落不做整体翻译，修改到哪一段时再改写。

@@ -774,3 +774,102 @@ test("issues: bugs and improvements per module, with board routes and the moved-
   assert.equal(edited.json.title, "列表为空时报错 500");
   assert.match(vibedoc(A, "issues", "summary", "items").out, /缺陷：新提出 1　改进：搁置 1 已转功能 1/);
 });
+
+test("工作区按路径与任务定位，按依赖关系提示检查，限制索引上下文", () => {
+  const dir = join(tmp, "workspace-test");
+  const library = join(dir, "library");
+  const host = join(dir, "host");
+  const mobile = join(host, "app");
+  const cfg = join(dir, "settings/vibedoc");
+  for (const path of [library, host, mobile]) {
+    write(join(path, "vibedoc.config.json"), JSON.stringify({ name: path.split("/").at(-1), modules: { mail: "邮件", tools: "工具" }, index: {} }));
+  }
+  write(join(cfg, "projects.json"), JSON.stringify({ projects: [host, mobile] }));
+  const setup = {
+    library: { root: library, aliases: ["词条引擎"], dependsOn: ["app"], checks: ["npm test"] },
+    host: { dependsOn: ["library"], checks: ["检查宿主"] },
+    app: { dependsOn: ["host"] },
+  };
+  write(join(cfg, "workspace.json"), JSON.stringify({ projects: setup }));
+  write(join(library, "vibedoc.config.json"), JSON.stringify({ name: "Core", modulesFile: "modules.yaml", index: {} }));
+  write(join(library, "modules.yaml"), "modules:\n  dict:\n    title: 词典\n    frontend: [lib/**]\n  internal:\n    title: 内部\nshared_files:\n  lib/internal.ts: internal\n");
+  write(join(library, "doc/index/dict.txt"), "lib/entry.ts [frontend] role: 入口\n");
+  write(join(library, "doc/index/internal.txt"), "lib/internal.ts [frontend] role: 非目标索引\n");
+  write(join(library, "lib/entry.ts"), "");
+  const invoke = (...args: string[]) => spawnSync(process.execPath, [join(HOME, "vibedoc.ts"), "workspace", ...args, "--json"],
+    { cwd: dir, env: { ...env, XDG_CONFIG_HOME: join(dir, "settings") }, encoding: "utf8" });
+  const result = (...args: string[]) => {
+    const p = invoke(...args);
+    assert.equal(p.status, 0, p.stderr);
+    return JSON.parse(p.stdout);
+  };
+  assert.equal(result("list").length, 3);
+  const match = result("plan", "lib/entry.ts");
+  assert.equal(match.matches[0].module, "dict");
+  assert.deepEqual(match.context.files, ["doc/index/dict.txt"]);
+  assert.equal(match.context.excerpts.length, 1);
+  assert.deepEqual(match.affected[2].via, ["library", "host", "app"]);
+  assert.deepEqual(match.affected[1].checks, ["检查宿主"]);
+  assert.equal(result("plan", "lib/internal.ts").matches[0].module, "internal");
+  assert.equal(result("plan", "维护词条引擎").matches[0].project, "library");
+  assert.equal(result("plan", "邮件").state, "ambiguous");
+  assert.equal(result("plan", "邮件").context, undefined);
+  assert.equal(result("plan", "邮件", "--project", "host").matches[0].module, "mail");
+  assert.equal(result("plan", join(mobile, "file.ts")).matches[0].project, "app");
+  assert.equal(result("plan", "没有匹配").state, "unknown");
+  assert.equal(invoke("plan", "邮件", "--project", "nonexistent").status, 1);
+  write(join(cfg, "workspace.json"), JSON.stringify({ projects: { host: { dependsOn: ["absent"] } } }));
+  assert.equal(invoke("list").status, 1);
+});
+
+test("工作树检查保留改动，创建从最新集成分支开始，远端缺失基线时停止", () => {
+  const home = join(tmp, "workspace-home");
+  const repo = join(home, "project");
+  const upstream = join(home, "upstream");
+  const settings = join(home, "config");
+  mkdirSync(upstream, { recursive: true });
+  const options = { ...env, XDG_CONFIG_HOME: settings, HOME: home, GIT_CONFIG_NOSYSTEM: "1" };
+  const git = (cwd: string, ...args: string[]) => {
+    const p = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args], { env: options, cwd, encoding: "utf8" });
+    assert.equal(p.status, 0, p.stderr);
+    return p.stdout.trim();
+  };
+  const ws = (...args: string[]) => spawnSync(process.execPath, [join(HOME, "vibedoc.ts"), "workspace", ...args, "--json"],
+    { env: options, cwd: home, encoding: "utf8" });
+  git(upstream, "init", "-q", "-b", "dev");
+  write(join(upstream, "vibedoc.config.json"), JSON.stringify({ name: "Project", git: { branchPrefix: "task/" } }));
+  git(upstream, "add", ".");
+  git(upstream, "commit", "-qm", "初始");
+  git(home, "clone", "-q", upstream, repo);
+  write(join(settings, "vibedoc/projects.json"), JSON.stringify({ projects: [repo] }));
+  write(join(repo, "pending.txt"), "保留");
+  write(join(upstream, "new.txt"), "新版本");
+  git(upstream, "add", ".");
+  git(upstream, "commit", "-qm", "新版本");
+  assert.equal(ws("start", "project", "../escape").status, 1);
+  const start = ws("start", "project", "demo");
+  assert.equal(start.status, 0, start.stderr);
+  const created = JSON.parse(start.stdout);
+  assert.equal(created.branch, "task/demo");
+  assert.equal(created.commit, git(upstream, "rev-parse", "HEAD"));
+  assert.equal(read(join(created.path, "new.txt")), "新版本");
+  assert.equal(git(repo, "branch", "--show-current"), "dev");
+  assert.equal(read(join(repo, "pending.txt")), "保留");
+  assert.equal(ws("start", "project", "demo").status, 1);
+  write(join(created.path, "change.txt"), "独有改动");
+  git(created.path, "add", "change.txt");
+  git(created.path, "commit", "-qm", "独有");
+  git(repo, "mv", "vibedoc.config.json", "settings.json");
+  write(join(repo, "settings.json"), "已修改");
+  const result = JSON.parse(ws("status", "project").stdout);
+  assert.equal(result.trees.length, 2);
+  assert.equal(result.trees[0].behind, 1);
+  assert.equal(result.trees[0].dirty, true);
+  assert.deepEqual(result.trees[0].changes, { staged: 1, unstaged: 1, untracked: 1 });
+  assert.equal(result.trees[1].ahead, 1);
+  assert.equal(result.trees[1].dirty, false);
+  assert.equal(JSON.parse(ws("plan", "project").stdout).context.revision.behind, 1);
+  git(upstream, "branch", "-m", "other");
+  assert.equal(ws("start", "project", "missing").status, 1);
+  assert.equal(git(repo, "branch", "--list", "task/missing"), "");
+});

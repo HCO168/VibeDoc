@@ -104,6 +104,31 @@ vibedoc serve                   # 打开 http://127.0.0.1:4870，显示所有登
 
 管理项目列表：`vibedoc add [路径]`、`vibedoc remove <路径或编号>`、`vibedoc projects`。列表存在 `~/.config/vibedoc/projects.json`，看板会自动跟着变化。`vibedoc serve --only` 只服务当前仓库（例如在 worktree 里临时预览）。
 
+### 多仓工作区
+
+在任意目录运行 `vibedoc workspace list` 查看项目编号。工作区沿用 `vibedoc projects` 的列表。要补充项目别名、跨仓依赖或检查建议，可在 `projects.json` 同目录创建 `workspace.json`（默认 `~/.config/vibedoc/workspace.json`，支持 `XDG_CONFIG_HOME`）。
+
+```json
+{
+  "projects": {
+    "engine": { "root": "/work/engine", "aliases": ["词条引擎"], "checks": ["npm test"] },
+    "site": { "root": "/work/site", "dependsOn": ["engine"], "checks": ["核对词条查询接口"] }
+  }
+}
+```
+
+把示例路径换成本机仓库的绝对路径。已登记项目可省略 `root`。这里的 `site` 使用 `engine`，所以修改引擎时会提示检查网站。`checks` 只供参考，命令行不会执行其中的内容。
+
+```bash
+vibedoc workspace plan "更新词条引擎" --json
+vibedoc workspace plan lib/entry.ts --project engine
+vibedoc workspace status engine
+```
+
+`plan` 按各项目根目录理解相对路径，绝对路径归到最深的已登记项目。出现多个候选时，用 `--project` 和 `--module` 缩小范围。唯一匹配后可看到本地文档路径、相关索引摘要和可能受影响的项目。`status` 用本机已有的 Git 引用比较工作树，显示独有提交和未提交改动。查询不联网更新引用，若提示落后，请先核实索引版本。
+
+只有明确运行 `vibedoc workspace start engine entry-fix` 才会创建任务分支和独立工作树，默认路径为 `~/.codex/worktrees/entry-fix/engine`。存在 `origin` 时先获取集成分支，获取失败就停止。原工作树及未提交改动保留。以上四条子命令均支持 `--json`。详见[工作区行为](doc/behavior/workspace.md)。
+
 ### macOS App
 
 ```bash
@@ -312,6 +337,8 @@ vibedoc index generate | stale [模块] [--bare] [--blank] | ack <目标>... | s
 | `vibedoc.ts`、`bin/vibedoc` | 命令入口（源码检出运行 `vibedoc.ts`，npm 包运行 `dist/vibedoc.js`） |
 | `build.ts` | 发布前把源码编译成 JavaScript 写入 `dist/`（`prepack` 自动运行） |
 | `config.ts` | 查找仓库根目录、读取 `vibedoc.config.json`（含文档布局、发布链、语言） |
+| `workspace.ts` | 任务与模块定位、本机依赖和文档摘要 |
+| `workspaceGit.ts` | 工作树状态、集成分支比较和新建任务工作树 |
 | `registry.ts` | 本机项目列表 `~/.config/vibedoc/projects.json` |
 | `agents.ts` | 渲染规则模板，写入或检查 `AGENTS.md` 中的规则区块 |
 | `server.ts`、`project.ts` | 本地 HTTP 服务：页面、`/api/projects`、`/api/health`、`/api/shutdown`，以及每个项目在 `/api/p/<编号>/` 下的数据、文档与实时事件 |

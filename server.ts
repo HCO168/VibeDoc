@@ -15,6 +15,7 @@ import { CONFIG_FILE, findRoot, loadConfig } from "./config.ts";
 import { addProject, listProjects, projectIds, registryFile, removeProject } from "./registry.ts";
 import { spawnSync } from "node:child_process";
 import { Project, send } from "./project.ts";
+import { listBranches, setBoardBranch } from "./board.ts";
 import { loadCatalog, loadPresets } from "./catalog.ts";
 import { skillDir } from "./skill.ts";
 import { WEB_API_VERSION, gate } from "./web.ts";
@@ -38,7 +39,7 @@ function loadProjects() {
   const ids = projectIds(roots);
   const wanted = new Map(roots.map((r) => [ids.get(r)!, r]));
   for (const [id, p] of projects) {
-    if (wanted.get(id) !== p.root) {
+    if (wanted.get(id) !== p.repo) {
       p.close();
       projects.delete(id);
     }
@@ -46,7 +47,7 @@ function loadProjects() {
   for (const [id, root] of wanted) {
     if (projects.has(id)) continue;
     try {
-      projects.set(id, new Project(id, root));
+      projects.set(id, new Project(id, root, !only));
     } catch (error) {
       console.error(`vibedoc: 无法加载 ${root}: ${(error as Error).message}`);
     }
@@ -91,7 +92,7 @@ const server = createServer(async (req, res) => {
     // A hosted board page (allowed origin) fetches the write token here; the local page has it embedded.
     if (req.method === "GET" && url.pathname === "/api/session") return send(res, 200, { app: "vibedoc", version: VERSION, api: WEB_API_VERSION, token, mode: only ? "only" : "registry", from });
     if (req.method === "GET" && url.pathname === "/api/health") {
-      return send(res, 200, { app: "vibedoc", version: VERSION, api: WEB_API_VERSION, mode: only ? "only" : "registry", root: cwdRoot, roots: [...projects.values()].map((p) => p.root), pid: process.pid });
+      return send(res, 200, { app: "vibedoc", version: VERSION, api: WEB_API_VERSION, mode: only ? "only" : "registry", root: cwdRoot, roots: [...projects.values()].map((p) => p.repo), pid: process.pid });
     }
     if (req.method === "GET" && url.pathname === "/api/module-catalog") return send(res, 200, { groups: loadCatalog(), presets: loadPresets(), skill: skillDir() });
     if (req.method === "GET" && url.pathname === "/api/projects") {
@@ -134,7 +135,7 @@ const server = createServer(async (req, res) => {
       if (only) return send(res, 409, { error: "只服务单个仓库时不能移除项目" });
       const p = projects.get(removing[1]);
       if (!p) return send(res, 404, { error: "没有这个项目" });
-      removeProject(p.root);
+      removeProject(p.repo);
       loadProjects();
       return send(res, 200, { success: true });
     }
@@ -143,6 +144,18 @@ const server = createServer(async (req, res) => {
       const project = projects.get(scoped[1]);
       if (!project) return send(res, 404, { error: "没有这个项目，请刷新页面" });
       await project.ready;
+      // Switching the shown branch reloads the project on the new branch's board checkout.
+      if (req.method === "POST" && scoped[2] === "/board/branch") {
+        if (only) return send(res, 409, { error: "只服务单个仓库时看的就是当前文件夹" });
+        const { branch } = JSON.parse((await readBody(req, 4096)).toString("utf8") || "{}");
+        if (typeof branch !== "string" || !listBranches(project.repo).includes(branch)) return send(res, 400, { error: "没有这个分支" });
+        if (project.board?.unpushed()) return send(res, 409, { error: `看板在 ${project.board.branch} 上还有未推送的修改，等推送完成再切换` });
+        setBoardBranch(project.repo, branch);
+        project.close();
+        projects.delete(scoped[1]);
+        loadProjects();
+        return send(res, 200, projects.get(scoped[1])?.info() ?? {});
+      }
       let data: any = {};
       if (req.method !== "GET") {
         const upload = scoped[2] === "/docs/sketches";
@@ -159,6 +172,6 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(port, "127.0.0.1", () => {
-  const list = [...projects.values()].map((p) => `${p.cfg.name}（${p.root}）`).join("、") || "（还没有项目，在仓库里运行 vibedoc init 或 vibedoc add）";
+  const list = [...projects.values()].map((p) => `${p.cfg.name}（${p.repo}${p.board?.remote ? ` · ${p.board.branch}` : ""}）`).join("、") || "（还没有项目，在仓库里运行 vibedoc init 或 vibedoc add）";
   console.log(`VibeDoc: http://127.0.0.1:${port}  ${only ? "仅本仓库" : "全部项目"}：${list}`);
 });

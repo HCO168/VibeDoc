@@ -172,6 +172,8 @@ main { padding: 14px 16px 40px; }
 .connect .doc-bar { margin-top: 16px; align-items: center; }
 body.offline header > :not(h1):not(#live) { display: none; }
 .server-chip { color: var(--muted); }
+#board-state.error { color: var(--danger); cursor: help; }
+#board-state.busy { color: var(--modified); }
 .server-chip.other { color: var(--modified); border-color: var(--modified); }
 .map { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; }
 .mods { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 6px; align-self: start; position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow: auto; }
@@ -310,6 +312,8 @@ pre.ts { background: var(--panel); border: 1px solid var(--border); border-radiu
 <header>
   <h1>VibeDoc</h1>
   <select id="project" class="project-select" title="切换项目"></select>
+  <select id="branch" class="project-select" title="看板显示和修改的分支" hidden></select>
+  <span id="board-state" class="live"></span>
   <button id="add-project" class="small" title="增加项目">＋ 项目</button>
   <div class="tabs"><button data-view="board" class="on">规则看板</button><button data-view="map">代码地图</button><button data-view="graph">关系图</button><button data-view="features">功能文档</button><button data-view="issues">问题与改进</button><button data-view="browse">文档浏览</button><button data-view="manage">项目管理</button></div>
   <select id="module"><option value="">全部模块</option></select>
@@ -2693,6 +2697,7 @@ function connect() {
   });
   es.addEventListener("tables", async () => { await loadTables(); render(); });
   es.addEventListener("issues", async () => { await loadIssues(); render(); });
+  es.addEventListener("board", (e) => paintBoard(JSON.parse(e.data)));
   es.addEventListener("docs", async () => { await Promise.all([loadDocs(), loadIndex()]); state.manage.changelogs = null; if ((state.view === "manage" && !manageBusy()) || state.view === "browse") render(); });
   es.addEventListener("code", async () => { await Promise.all([loadCode(), loadIndex()]); render(); toast("代码有变化，地图已更新"); });
   es.addEventListener("projects", () => loadProjects(false));
@@ -2722,6 +2727,37 @@ async function loadAll() {
   state.browse.file = state.browse.data = null;
   await Promise.all([loadRules(), loadFeatures(), loadTables(), loadIssues(), loadCode(), loadDocs(), loadIndex()]);
 }
+// The branch the board shows (board.ts on the server): a selector, plus the state of pushing the board's own edits.
+const BOARD_STATE = { synced: "", local: "", readonly: "只读", pending: "待推送", pushing: "推送中…", error: "推送失败" };
+function paintBoard(b) {
+  const el = document.getElementById("board-state");
+  if (!b) { el.textContent = ""; return; }
+  el.textContent = BOARD_STATE[b.status] ?? "";
+  el.className = `live ${b.status === "error" ? "error" : ["pending", "pushing"].includes(b.status) ? "busy" : ""}`;
+  el.title = b.status === "error" ? b.error : b.status === "readonly" ? "这个分支在本机没有远端副本，看板只读" : b.remote ? `看板读写 ${b.branch}：修改会提交并推送到这个分支（${b.head || ""}）` : "";
+}
+async function loadBoard() {
+  const sel = document.getElementById("branch");
+  let b = null;
+  try { b = await getJson("/board"); } catch {}
+  sel.hidden = !b?.branch || (b.branches || []).length < 2;
+  if (b?.branch) {
+    const names = b.branches.includes(b.branch) ? b.branches : [b.branch, ...b.branches];
+    sel.replaceChildren(...names.map((n) => h("option", { value: n }, n)));
+    sel.value = b.branch;
+  }
+  paintBoard(b);
+}
+document.getElementById("branch").addEventListener("change", async (e) => {
+  const branch = e.target.value;
+  if (state.feat.edit?.dirty && !confirm("功能文档还有未保存的修改，切换分支会丢失，继续？")) { await loadBoard(); return; }
+  state.feat.edit = null;
+  try {
+    await api("POST", "/api/board/branch", { branch });
+    toast(`看板改为显示 ${branch}`);
+    await selectProject(PROJECT);
+  } catch (err) { toast(err.message); await loadBoard(); }
+});
 async function selectProject(id) {
   if (state.feat.edit?.dirty && !confirm("功能文档还有未保存的修改，切换项目会丢失，继续？")) {
     document.getElementById("project").value = PROJECT;
@@ -2738,7 +2774,9 @@ async function selectProject(id) {
   closePopover();
   applyProject();
   // With no projects yet there is nothing to load; the empty-state page explains how to add one.
-  if (id) await loadAll();
+  if (id) await Promise.all([loadAll(), loadBoard()]);
+  // Fetch the branch now rather than at the next minute; a moved checkout reloads the data through the file events.
+  if (id) api("POST", "/api/board/refresh").then(paintBoard).catch(() => {});
   render();
   connect();
 }

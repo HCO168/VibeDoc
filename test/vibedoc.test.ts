@@ -12,7 +12,10 @@ import { fileURLToPath } from "node:url";
 
 const HOME = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = mkdtempSync(join(tmpdir(), "vibedoc-test-"));
-const env = { ...process.env, XDG_CONFIG_HOME: join(tmp, "xdg"), VIBEDOC_REPO: "" };
+const env = {
+  ...process.env, XDG_CONFIG_HOME: join(tmp, "xdg"), XDG_CACHE_HOME: join(tmp, "cache"), VIBEDOC_REPO: "",
+  GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.com", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.com",
+};
 delete (env as Record<string, string | undefined>).VIBEDOC_REPO;
 const A = join(tmp, "alpha");
 const B = join(tmp, "beta");
@@ -773,4 +776,65 @@ test("issues: bugs and improvements per module, with board routes and the moved-
   const edited = await api("PUT", "/api/p/alpha/issues/items-i1", { title: "列表为空时报错 500", body: "复现：没有条目时打开列表页，接口返回 500。" });
   assert.equal(edited.json.title, "列表为空时报错 500");
   assert.match(vibedoc(A, "issues", "summary", "items").out, /缺陷：新提出 1　改进：搁置 1 已转功能 1/);
+});
+
+test("the board reads and writes the integration branch through its own checkout, not the registered folder", async () => {
+  const sh = (cwd: string, ...args: string[]) => {
+    const r = spawnSync("git", args, { cwd, env, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const remote = join(tmp, "branchy-origin.git");
+  const C = join(tmp, "branchy");
+  const D = join(tmp, "branchy-agent");
+  mkdirSync(remote);
+  sh(remote, "init", "-q", "--bare", "-b", "dev");
+  sh(tmp, "clone", "-q", remote, C);
+  sh(C, "switch", "-q", "-c", "dev");
+  assert.equal(vibedoc(C, "init", "--name", "Branchy").code, 0);
+  sh(C, "add", "-A");
+  sh(C, "commit", "-q", "-m", "init");
+  sh(C, "push", "-q", "origin", "dev");
+  const startHead = sh(C, "rev-parse", "HEAD");
+  // An agent works in another clone and pushes; the registered folder never pulls.
+  sh(tmp, "clone", "-q", "-b", "dev", remote, D);
+  assert.equal(vibedoc(D, "features", "add", "app", "--title", "远端功能").code, 0);
+  sh(D, "add", "-A");
+  sh(D, "commit", "-q", "-m", "feature from an agent");
+  sh(D, "push", "-q", "origin", "dev");
+
+  const wait = async (check: () => Promise<boolean>, what: string) => {
+    for (let i = 0; i < 100; i++) {
+      if (await check()) return;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.fail(`timed out waiting for ${what}`);
+  };
+  await wait(async () => (await api("GET", "/api/projects")).json.projects.some((p: any) => p.id === "branchy"), "the project to load");
+  const board = await api("GET", "/api/p/branchy/board");
+  assert.equal(board.json.branch, "dev");
+  assert.equal(board.json.remote, true);
+  assert.deepEqual(board.json.branches, ["dev"]);
+  await api("POST", "/api/p/branchy/board/refresh", {});
+  const titles = async () => (await api("GET", "/api/p/branchy/features")).json.items.map((f: any) => f.title);
+  assert.ok((await titles()).includes("远端功能"), "the board shows origin/dev, not the stale folder");
+
+  // A board edit is committed on dev and pushed.
+  assert.equal((await api("POST", "/api/p/branchy/features", { module: "app", section: "待规划", title: "看板功能", body: "" })).status, 201);
+  await wait(async () => (await api("GET", "/api/p/branchy/board")).json.status === "synced" && sh(remote, "log", "-1", "--format=%s", "dev").startsWith("docs: update"), "the board push");
+  sh(D, "pull", "-q", "origin", "dev");
+  assert.match(read(join(D, "doc/features/app.md")), /### 看板功能/);
+  assert.equal(sh(C, "rev-parse", "HEAD"), startHead, "the registered folder is left alone");
+  assert.equal(sh(C, "status", "--porcelain"), "");
+
+  // Another branch can be shown; the choice is per machine and switching back works.
+  sh(D, "switch", "-q", "-c", "topic");
+  sh(D, "push", "-q", "origin", "topic");
+  sh(C, "fetch", "-q");
+  assert.equal((await api("POST", "/api/p/branchy/board/branch", { branch: "nope" })).status, 400);
+  const switched = await api("POST", "/api/p/branchy/board/branch", { branch: "topic" });
+  assert.equal(switched.status, 200, JSON.stringify(switched.json));
+  assert.equal(switched.json.board.branch, "topic");
+  assert.equal((await api("GET", "/api/p/branchy/board")).json.branch, "topic");
+  assert.equal((await api("POST", "/api/p/branchy/board/branch", { branch: "dev" })).json.board.branch, "dev");
 });

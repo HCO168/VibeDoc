@@ -14,7 +14,7 @@ export const WEB_API_VERSION = 1;
 
 const settingsFile = () => join(dirname(registryFile()), "settings.json");
 
-function readSettings(): Record<string, unknown> {
+export function readSettings(): Record<string, unknown> {
   try {
     const raw = JSON.parse(readFileSync(settingsFile(), "utf8"));
     return raw && typeof raw === "object" ? raw : {};
@@ -39,6 +39,13 @@ export function normalizeOrigin(value: string): string {
   const loopback = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(url.hostname);
   if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) throw new Error(`只能允许 https 网站：${value}`);
   return url.origin;
+}
+
+/** Merges `patch` into ~/.config/vibedoc/settings.json, keeping the other keys. */
+export function updateSettings(patch: Record<string, unknown>) {
+  const file = settingsFile();
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify({ ...readSettings(), ...patch }, null, 2)}\n`);
 }
 
 export function setWebOrigins(origins: string[]): string[] {

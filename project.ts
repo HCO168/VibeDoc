@@ -17,6 +17,7 @@ import { addModule, addPlugin } from "./configedit.ts";
 import { applyStandardModules } from "./catalog.ts";
 import { scaffoldPlugin } from "./skill.ts";
 import { browserJson, fileJson, scan, type Scan } from "./index/fresh.ts";
+import { Board, listBranches } from "./board.ts";
 
 export const send = (res: ServerResponse, status: number, data: unknown, type = "application/json; charset=utf-8") => {
   res.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
@@ -56,7 +57,10 @@ const debounce = (fn: () => void, ms: number) => {
 
 export class Project {
   id: string;
+  // The registered folder; `root` is where files are read and written (the board checkout of the shown branch).
+  repo: string;
   root: string;
+  board: Board | null;
   cfg: Config;
   kinds: { rules: DocKind; features: DocKind; tables: DocKind; issues: DocKind };
   rules: RuleStore;
@@ -75,8 +79,13 @@ export class Project {
   private watchers: FSWatcher[] = [];
   private pluginWatchers: FSWatcher[] = [];
 
-  constructor(id: string, root: string) {
+  // `useBoard`: read the chosen branch through a board checkout (board.ts); off for `vibedoc serve --only`, which
+  // serves the folder it runs in.
+  constructor(id: string, repo: string, useBoard = true) {
     this.id = id;
+    this.repo = repo;
+    this.board = useBoard ? new Board(repo, loadConfig(repo), () => this.emit("board", this.board!.info())) : null;
+    const root = this.board?.dir ?? repo;
     this.root = root;
     this.cfg = loadConfig(root);
     this.kinds = kindsFor(this.cfg);
@@ -120,7 +129,7 @@ export class Project {
     const defs = loadModules(this.root, c).modules;
     const metadata = new Map(defs.filter(m => m.metadata).map(m => [m.id, moduleMetadata(this.root, m.id, m.metadata!)]));
     return {
-      id: this.id, name: c.name, root: this.root, rulesDir: c.rulesDir, featuresDir: c.featuresDir, tablesDir: c.tablesDir, issuesDir: c.issuesDir,
+      id: this.id, name: c.name, root: this.repo, board: this.board?.info() ?? null, rulesDir: c.rulesDir, featuresDir: c.featuresDir, tablesDir: c.tablesDir, issuesDir: c.issuesDir,
       migrationsDir: c.codemap?.migrationsDir ?? null, codemap: !!c.codemap, index: !!(c.codemap && c.index), docs: c.docs,
       agents: syncAgents(this.root, c, false, pluginRules(this.plugins)).filter((r) => r.state !== "unchanged").map((r) => r.file),
       plugins: this.plugins.map(({ plugin }) => ({ name: plugin.name, title: plugin.title ?? plugin.name, view: !!plugin.client })),
@@ -143,6 +152,7 @@ export class Project {
   }
 
   close() {
+    this.board?.close();
     for (const w of [...this.watchers, ...this.pluginWatchers]) w.close();
     for (const res of this.clients) res.end();
   }
@@ -235,6 +245,16 @@ export class Project {
   // or the raw bytes for an upload.
   handle(req: IncomingMessage, res: ServerResponse, path: string, query: URLSearchParams, data: any): void {
     const { rules, features, tables, issues, docs } = this;
+    if (path === "/board" && req.method === "GET") return send(res, 200, { ...(this.board?.info() ?? { branch: null, status: "local" }), branches: this.board ? listBranches(this.repo) : [] });
+    if (path === "/board/refresh" && req.method === "POST") {
+      void (this.board?.refresh() ?? Promise.resolve()).then(() => send(res, 200, this.board?.info() ?? {}));
+      return;
+    }
+    if (req.method !== "GET") {
+      if (this.board && !this.board.writable) return send(res, 409, { error: `看板正在只读查看 ${this.board.branch}，切回可写的分支后再改` });
+      // Whatever the request wrote is committed on the shown branch and pushed (board.ts).
+      res.on("finish", () => { if (res.statusCode < 300) this.board?.changed(); });
+    }
     const plug = /^\/plugins\/([a-z0-9-]+)\/(.+)$/.exec(path);
     if (plug) return this.handlePlugin(req, res, plug[1], plug[2], query, data);
     const roadmap = new Roadmap(this.root, this.cfg.docs.roadmap);

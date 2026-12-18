@@ -60,12 +60,13 @@ export function setBoardBranch(repo: string, branch: string) {
   updateSettings({ boardBranches: all });
 }
 
-/** Branches the board can show: the remote ones, or the local ones when there is no remote. */
-export function listBranches(repo: string): string[] {
+/** Branches the board can show: the remote ones, or the local ones when there is no remote; `first` (the promotion
+ * chain) leads, the rest follow by name. */
+export function listBranches(repo: string, first: string[] = []): string[] {
   const remote = tryGit(repo, "for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/origin");
-  const names = (remote ?? "").split("\n").filter((b) => b && b !== "HEAD");
-  if (names.length) return names;
-  return (tryGit(repo, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads") ?? "").split("\n").filter(Boolean);
+  let names = (remote ?? "").split("\n").filter((b) => b && b !== "HEAD");
+  if (!names.length) names = (tryGit(repo, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads") ?? "").split("\n").filter(Boolean);
+  return [...first.filter((b) => names.includes(b)), ...names.filter((b) => !first.includes(b))];
 }
 
 export class Board {

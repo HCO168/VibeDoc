@@ -246,7 +246,7 @@ export class Project {
   // or the raw bytes for an upload.
   handle(req: IncomingMessage, res: ServerResponse, path: string, query: URLSearchParams, data: any): void {
     const { rules, features, tables, issues, docs } = this;
-    if (path === "/board" && req.method === "GET") return send(res, 200, { ...(this.board?.info() ?? { branch: null, status: "local" }), branches: this.board ? listBranches(this.repo) : [] });
+    if (path === "/board" && req.method === "GET") return send(res, 200, { ...(this.board?.info() ?? { branch: null, status: "local" }), branches: this.board ? listBranches(this.repo, this.cfg.git.promotion) : [] });
     if (path === "/board/refresh" && req.method === "POST") {
       void (this.board?.refresh() ?? Promise.resolve()).then(() => send(res, 200, this.board?.info() ?? {}));
       return;

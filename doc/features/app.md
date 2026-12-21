@@ -43,7 +43,7 @@ AI 或开发者可从本机项目列表按任务或文件定位所属仓库和�
 ## 代码地图
 
 ### TypeScript 与 Rust 同级函数分析
-<!-- feature:app-f6 status=doing h=8b505b5729 date=2026-12-20 -->
-> <!--feature-badge--> 🔵 **开发中** · `app-f6` · 2026-12-20
+<!-- feature:app-f6 status=done h=8b505b5729 date=2026-12-20 impl=codemap%2Ftypescript.ts%3A%3AanalyzeTypeScript%2Ccodemap%2Fmodel.ts%3A%3AbuildModel%2Ccodemap%2Fcli.ts%3A%3AprintChain%2Cindex%2Ffresh.ts%3A%3Ascan%2Cweb%2Findex.html%3A%3ArenderGraph -->
+> <!--feature-badge--> 🟢 **已持久化** · `app-f6` · 2026-12-20
 
 纯 TypeScript 和混合仓库均可在命令行、地图、关系图和 AI 索引定位函数、查看双向调用及调用点。使用编译器解析跨文件符号，区分无法确定的调用。

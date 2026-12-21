@@ -16,6 +16,7 @@
 | 写下我要的逻辑并跟踪实现状态 | `doc/human/rules/`，或看板「规则看板」 |
 | 新建或修改数据库表 | `doc/table-changes/`，或看板代码地图的「数据库」 |
 | 回答等我决定的问题 | `doc/human/open_questions.md`，或看板「项目管理 → 待决问题」 |
+| 检索概念、分析影响、追溯决策 | [项目知识](behavior/knowledge.md) · [概念表](knowledge.json) · [决策记录](decisions/) |
 | 按任务定位仓库、查看依赖和工作树 | [多仓工作区](behavior/workspace.md) · [功能说明](features/app.md) |
 | 看项目里程碑、依赖和发布准备 | `doc/roadmap/`，或看板「项目管理 → 路线图」 |
 | 看现在有哪些待办 | `doc/todo.md` |

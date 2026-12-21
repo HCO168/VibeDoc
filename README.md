@@ -53,6 +53,33 @@
 
 文件或代码变化时页面实时刷新。
 
+## 项目知识
+
+在看板「项目知识」检索概念、分析影响或记录决策。未启用 Codemap 时也能使用。AI 可直接执行以下命令。
+
+```sh
+vibedoc knowledge search contain --json
+vibedoc knowledge impact contain --workspace --json
+vibedoc knowledge decide "包含关系的表达" --concepts "contain" --why "避免方向歧义" --choice "标明反向关系" --alternatives "只存单向关系" --consequences "需检查两种查询方向"
+```
+
+默认按需检索文件名、文档小节和源码。在文档目录新增 `knowledge.json` 可声明下面这样的关系。示例中的词和路径请按项目实际定义替换。
+
+```json
+[
+  {
+    "name": "contain",
+    "aliases": ["包含"],
+    "relations": { "belong": "反向关系", "hasPart": "属性" },
+    "refs": ["src/verb.rs", "tests/contain.rs"]
+  }
+]
+```
+
+查「包含」会带上 contain、belong 和 hasPart。检索展开一层，影响分析展开两层。明确引用优先，文本候选需要核对。跨仓时先在使用方的工作区配置声明 `dependsOn`，例如网站依赖引擎时，在网站项目下填 `"dependsOn": ["engine"]`，从已登记的引擎目录发起查询。命令行读取登记目录，看板读取各项目当前展示的检出。决策存入文档目录的 `decisions/`，与代码一起版本管理。
+
+详见[检索范围](doc/behavior/knowledge.md)和[本项目概念示例](doc/knowledge.json)。扩展检索可向 `searchKnowledge` 传入 `Retriever` 为片段打分，默认不运行向量模型。
+
 ## AI 索引与过期检测
 
 给 AI 的项目缩略图，加上"改了一处，描述它的地方自动标成过期"。需要同时配置 `codemap` 和 `index`。

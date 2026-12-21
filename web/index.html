@@ -307,6 +307,13 @@ pre.ts { background: var(--panel); border: 1px solid var(--border); border-radiu
   .form2 { grid-template-columns: 1fr; }
   .row .head { flex-wrap: wrap; }
 }
+.knowledge { max-width:960px; margin:auto; overflow-wrap:anywhere }
+.knowledge section, .knowledge > details { background:var(--panel); padding:14px 18px; border:1px solid var(--border); border-radius:10px; margin-top:12px }
+.knowledge summary { cursor:pointer; color:var(--accent); padding:8px 0; font-weight:600 }
+.knowledge article { padding:10px 0; border-top:1px solid var(--border) }
+.knowledge code { display:block; margin:6px 0; white-space:pre-wrap }
+.knowledge .adr { display:grid; gap:12px; margin:12px 0 }
+.knowledge .adr input,.knowledge .adr textarea { display:block; width:100%; margin-top:4px }
 </style>
 </head>
 <body>
@@ -316,7 +323,7 @@ pre.ts { background: var(--panel); border: 1px solid var(--border); border-radiu
   <select id="branch" class="project-select" title="看板显示和修改的分支" hidden></select>
   <span id="board-state" class="live"></span>
   <button id="add-project" class="small" title="增加项目">＋ 项目</button>
-  <div class="tabs"><button data-view="board" class="on">规则看板</button><button data-view="map">代码地图</button><button data-view="graph">关系图</button><button data-view="features">功能文档</button><button data-view="issues">问题与改进</button><button data-view="browse">文档浏览</button><button data-view="manage">项目管理</button></div>
+  <div class="tabs"><button data-view="board" class="on">规则看板</button><button data-view="map">代码地图</button><button data-view="graph">关系图</button><button data-view="features">功能文档</button><button data-view="issues">问题与改进</button><button data-view="knowledge">项目知识</button><button data-view="browse">文档浏览</button><button data-view="manage">项目管理</button></div>
   <select id="module"><option value="">全部模块</option></select>
   <input id="search" type="search" placeholder="搜索" style="width:200px">
   <span class="spacer"></span>
@@ -2578,18 +2585,87 @@ function renderBrowse() {
 }
 
 // ---------- shell ----------
+function renderKnowledge() {
+  const query = h("input", { type: "search", placeholder: "概念、别名或原文，例如 contain", required: true, maxlength: 120, style: "flex:1;min-width:200px" });
+  const cross = h("input", { type: "checkbox" });
+  const output = h("div", { "aria-live": "polite" });
+  const field = (name, label, short = false) => h("label", {}, label,
+    h(short ? "input" : "textarea", { name, required: true, maxlength: short ? 120 : 8000, rows: 3 }));
+  const form = h("form", { class: "adr" },
+    field("title", "决策标题", true), field("concepts", "关联概念", true), field("why", "背景与原因"),
+    field("choice", "决定"), field("alternatives", "备选方案"), field("consequences", "后果"),
+    h("button", { class: "primary" }, "保存决策"));
+  const editor = h("details", {}, h("summary", {}, "＋ 记录设计决策"), form);
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const submit = form.querySelector("button");
+    submit.disabled = true;
+    try {
+      const data = Object.fromEntries(new FormData(form));
+      const saved = await api("POST", "/api/knowledge/decision", data);
+      toast("已保存 " + saved.path);
+      editor.open = false;
+      form.reset();
+      query.value = data.title;
+      if (form.isConnected) run(false);
+    } catch (err) { toast(err.message); }
+    finally { submit.disabled = false; }
+  };
+  let pending = 0;
+  async function run(analyze) {
+    if (!query.reportValidity()) return;
+    const id = ++pending;
+    output.replaceChildren("正在检索当前检出…");
+    try {
+      const results = await api("POST", "/api/knowledge", { query: query.value, analyze, cross: cross.checked });
+      if (pending !== id) return;
+      output.replaceChildren();
+      const node = name => h("button", { onclick: () => { query.value = name; run(analyze); } }, name);
+      for (const r of results) {
+        const panel = h("section", {}, h("h3", {}, r.via.join(" → ") + " · 显示 " + r.hits.length + " / " + r.total),
+          h("p", {}, "检索词 · " + r.terms.join("、")),
+          r.links.map(edge => h("p", {}, node(edge.from), " ── " + edge.label + " → ", node(edge.to))),
+          r.checks.map(s => h("p", {}, "建议检查 · " + s)),
+          r.warnings.map(s => h("p", { style: "color:var(--warn)" }, s)));
+        for (const kind of new Set(r.hits.map(x => x.kind))) {
+          const rows = r.hits.filter(x => x.kind === kind);
+          panel.append(h("details", { open: true }, h("summary", {}, kind + " · " + rows.length),
+            rows.map(x => h("article", {}, h("strong", {}, x.section || x.file),
+              h("div", { class: "note" }, x.file + ":" + x.line + " · " + x.reason),
+              h("code", {}, x.excerpt),
+              kind === "决策" && h("button", { onclick: async () => {
+                try {
+                  const file = await api("GET", "/api/p/" + encodeURIComponent(r.project) + "/docs/file?path=" + encodeURIComponent(x.file));
+                  drawer([h("pre", { style: "white-space:pre-wrap" }, file.text)]);
+                } catch (err) { toast(err.message); }
+              } }, "查看决策")))));
+        }
+        output.append(panel);
+      }
+    } catch (err) { if (pending === id) output.replaceChildren(err.message); }
+  }
+  return [h("div", { class: "knowledge" }, h("h2", {}, "项目知识"),
+    h("form", { onsubmit: e => { e.preventDefault(); run(false); }, style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" },
+      query, h("label", {}, cross, " 含使用方仓库"), h("button", { class: "primary" }, "检索"),
+      h("button", { type: "button", onclick: () => run(true) }, "分析影响")),
+    h("p", { class: "note" }, "检索沿关系查一层，影响分析查两层。文本候选需核实。可在文档目录的 knowledge.json 中声明别名、关系和文件引用。"),
+    editor, output)];
+}
+
 function render() {
   document.querySelectorAll(".tabs button[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === state.view));
   document.getElementById("module").style.display = state.view === "board" ? "" : "none";
   const main = document.getElementById("main");
   const y = window.scrollY;
   const newBtn = document.getElementById("new-rule");
+  newBtn.hidden = state.view === "knowledge";
+  document.getElementById("search").hidden = state.view === "knowledge";
   newBtn.textContent = state.view === "features" ? "提新功能" : state.view === "issues" ? "记问题" : state.view === "map" && state.mapLayer === "database" ? "新建表" : "新建规则";
   if (!PROJECT) {
     main.replaceChildren(h("div", { class: "empty", style: "padding:40px;text-align:center;font-size:14px" }, "还没有项目。点顶栏「＋ 项目」选一个文件夹（可以就地初始化并预选标准模块），或在仓库里运行 vibedoc init。"));
     return;
   }
-  main.replaceChildren(...(state.view === "board" ? renderBoard() : state.view === "graph" ? renderGraph() : state.view === "features" ? renderFeatures() : state.view === "issues" ? renderIssues() : state.view === "manage" ? renderManage() : state.view === "browse" ? renderBrowse() : state.view.startsWith("plugin:") ? renderPlugin(state.view.slice(7)) : renderMap()));
+  main.replaceChildren(...(state.view === "knowledge" ? renderKnowledge() : state.view === "board" ? renderBoard() : state.view === "graph" ? renderGraph() : state.view === "features" ? renderFeatures() : state.view === "issues" ? renderIssues() : state.view === "manage" ? renderManage() : state.view === "browse" ? renderBrowse() : state.view.startsWith("plugin:") ? renderPlugin(state.view.slice(7)) : renderMap()));
   window.scrollTo(0, y);
 }
 // Delegated so plugin tabs added per project work too.

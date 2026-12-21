@@ -947,3 +947,75 @@ test("the board reads and writes the integration branch through its own checkout
   assert.equal((await api("GET", "/api/p/branchy/board")).json.branch, "topic");
   assert.equal((await api("POST", "/api/p/branchy/board/branch", { branch: "dev" })).json.board.branch, "dev");
 });
+
+test("项目知识按概念查询，区分引用和候选，沿依赖找使用方", async () => {
+  const dir = join(tmp, "knowledge-test");
+  const root = join(dir, "engine");
+  const site = join(dir, "site");
+  for (const repo of [root, site]) write(join(repo, "vibedoc.config.json"), "{}");
+  write(join(dir, "settings/vibedoc/workspace.json"), JSON.stringify({ projects: {
+    engine: { root, dependsOn: ["site"] }, site: { root: site, dependsOn: ["engine"], checks: ["检查站点"] },
+  } }));
+  write(join(root, "doc/knowledge.json"), JSON.stringify([
+    { name: "contain", aliases: ["包含"], relations: { belong: "反向关系", hasPart: "属性" }, refs: ["src/verb.rs", "missing.rs"] },
+    { name: "belong", aliases: ["属于"], relations: { owner: "主体" } },
+  ]));
+  write(join(root, "src/verb.rs"), "fn check() {}");
+  write(join(root, "tests/verb.rs"), "assert!(belong());");
+  write(join(root, "locales/zh.json"), '{"hasPart":"有"}');
+  write(join(root, "doc/features/core.md"), "# 语法\n## 物主\nowner");
+  write(join(root, "doc/expired/old.md"), "contain");
+  write(join(site, "src/site.ts"), "engine.contain()");
+  const cli = (...args: string[]) => {
+    const r = spawnSync(process.execPath, [join(HOME, "vibedoc.ts"), "knowledge", ...args, "--json"], {
+      cwd: root, env: { ...env, XDG_CONFIG_HOME: join(dir, "settings") }, encoding: "utf8",
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const path = cli("decide", "语义", "--why", "歧义", "--concepts", "包含", "--choice", "显式", "--alternatives", "隐式", "--consequences", "更多标注").path;
+  assert.match(readFileSync(join(root, path), "utf8"), /更多标注/);
+  const [one] = cli("search", "属于");
+  assert.ok(one.terms.includes("contain"));
+  assert.ok(!one.terms.includes("haspart"));
+  const [first, second, third] = cli("impact", "包含", "--workspace");
+  assert.equal(third, undefined);
+  assert.deepEqual(second.via, ["engine", "site"]);
+  assert.equal(second.hits[0].file, "src/site.ts");
+  assert.equal(first.links.length, 3);
+  assert.match(first.hits[0].reason, /明确引用/);
+  assert.deepEqual(first.hits.map((x: any) => x.kind).sort(), ["实现", "测试", "语言包", "功能", "决策"].sort());
+  assert.equal(first.hits.find((x: any) => x.kind === "功能").line, 3);
+  assert.match(first.warnings[0], /missing.rs/);
+  const { searchKnowledge } = await import("../knowledge.ts");
+  assert.equal(searchKnowledge(root, "未命中", false, false, undefined, (_, c) => c.file === "src/verb.rs" ? 1 : 0)[0].hits[0].reason, "扩展召回");
+});
+
+test("看板项目知识无需代码地图，写入和查询校验令牌", async () => {
+  const path = "/api/p/beta/knowledge";
+  const data = { title: "选择本地检索", concepts: "知识查询", choice: "本地", why: "离线", alternatives: "远程", consequences: "本机扫描" };
+  assert.equal((await api("POST", path, { query: "知识查询" }, false)).status, 403);
+  assert.equal((await api("POST", path + "/decision", data, false)).status, 403);
+  assert.equal((await api("POST", path + "/decision", {})).status, 400);
+  const saved = await api("POST", path + "/decision", data);
+  assert.equal(saved.status, 201, JSON.stringify(saved.json));
+  const result = await api("POST", path, { query: "知识查询" });
+  assert.equal(result.status, 200, JSON.stringify(result.json));
+  assert.equal(result.json[0].project, "beta");
+  assert.ok(result.json[0].hits.some((x: any) => x.file === saved.json.path));
+});
+
+test("知识查询遵守 Git 忽略规则，拒绝向符号链接写决策", async () => {
+  const { symlinkSync } = await import("node:fs");
+  const { decision, searchKnowledge } = await import("../knowledge.ts");
+  const root = join(tmp, "knowledge-git");
+  write(join(root, "vibedoc.config.json"), "{}");
+  write(join(root, ".gitignore"), "hidden.rs\n");
+  write(join(root, "hidden.rs"), "marker");
+  write(join(root, "visible.rs"), "marker");
+  assert.equal(spawnSync("git", ["init", "-q"], { cwd: root }).status, 0);
+  symlinkSync(join(root, "hidden.rs"), join(root, "alias.rs"));
+  assert.deepEqual(searchKnowledge(root, "marker")[0].hits.map(h => h.file), ["visible.rs"]);
+  symlinkSync(tmp, join(root, "doc"), "dir");
+  assert.throws(() => decision(root, { title: "标题", concepts: "语义", why: "背景", choice: "选择", alternatives: "其他", consequences: "后果" }), /符号链接/);
+});

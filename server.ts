@@ -14,6 +14,7 @@ import { randomBytes } from "node:crypto";
 import { CONFIG_FILE, findRoot, loadConfig } from "./config.ts";
 import { addProject, listProjects, projectIds, registryFile, removeProject } from "./registry.ts";
 import { spawnSync } from "node:child_process";
+import { runSearch } from "./knowledgeWorker.ts";
 import { Project, send } from "./project.ts";
 import { listBranches, setBoardBranch } from "./board.ts";
 import { loadCatalog, loadPresets } from "./catalog.ts";
@@ -153,6 +154,13 @@ const server = createServer(async (req, res) => {
       const project = projects.get(scoped[1]);
       if (!project) return send(res, 404, { error: "没有这个项目，请刷新页面" });
       await project.ready;
+      if (req.method === "POST" && scoped[2] === "/knowledge") {
+        const { query, analyze, cross } = JSON.parse((await readBody(req, 4096)).toString("utf8"));
+        if (only && cross) throw new Error("单仓模式不支持跨仓检索");
+        const visible = Object.fromEntries([...projects].map(([id, p]) => [id, p.root]));
+        const result = await runSearch([project.root, query, analyze === true, cross === true, { id: scoped[1], repo: project.repo, visible }]);
+        return send(res, 200, result);
+      }
       // Switching the shown branch reloads the project on the new branch's board checkout.
       if (req.method === "POST" && scoped[2] === "/board/branch") {
         if (only) return send(res, 409, { error: "只服务单个仓库时看的就是当前文件夹" });

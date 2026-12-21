@@ -18,7 +18,7 @@ const usage = [
   "所有命令都可加 --json。只有 start 创建工作树。",
 ].join("\n");
 
-function catalog() {
+export function catalog() {
   const file = join(dirname(registryFile()), "workspace.json");
   let settings;
   try {
@@ -128,7 +128,7 @@ function context(project: Project, module: string | null, task: string) {
 }
 
 // 沿依赖的反方向逐层找使用方，保留最短的一条路径，循环不重复遍历。
-function impact(projects: Map<string, Project>, id: string) {
+export function impact(projects: Map<string, Project>, id: string) {
   const paths = new Map([[id, [id]]]);
   for (const [key, path] of paths) {
     for (const p of projects.values()) {

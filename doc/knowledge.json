@@ -1,0 +1,19 @@
+[
+  {
+    "name": "项目知识",
+    "aliases": ["概念检索", "knowledge"],
+    "relations": { "设计决策": "追溯原因", "影响分析": "评估变更" },
+    "refs": ["knowledge.ts", "knowledgeWorker.ts", "doc/behavior/knowledge.md"]
+  },
+  {
+    "name": "设计决策",
+    "aliases": ["ADR"],
+    "refs": ["project.ts"]
+  },
+  {
+    "name": "影响分析",
+    "aliases": ["impact"],
+    "relations": { "多仓工作区": "沿使用方展开" },
+    "refs": ["workspace.ts", "test/vibedoc.test.ts"]
+  }
+]

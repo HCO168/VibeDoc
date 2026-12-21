@@ -221,6 +221,14 @@ if (command === "init" || command === "preset") {
 } else if (command === "remove" && rest[0]) {
   const root = removeProject(rest[0]);
   console.log(root ? `已移除：${root}（文件不受影响）` : "列表里没有这个项目");
+} else if (command === "knowledge") {
+  try {
+    const { knowledge } = await import("./knowledge.ts");
+    knowledge(rest);
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exitCode = 1;
+  }
 } else if (command === "workspace") {
   try {
     const { workspace } = await import("./workspace.ts");
@@ -241,6 +249,6 @@ if (command === "init" || command === "preset") {
   process.argv = [process.argv[0], join(here, SUBCOMMANDS[command] + EXT), ...rest];
   await import(join(here, SUBCOMMANDS[command] + EXT));
 } else if (!(await pluginCommand(command))) {
-  console.log("用法：vibedoc init | serve [--only] | add | remove | projects | workspace | preset list|show | module add|catalog | plugins [add|new] | skill install|path | web [on|off] | rules | features | tables | issues | changelog | question | todo | roadmap | totest | agents | codemap | index | <插件命令>");
+  console.log("用法：vibedoc init | serve [--only] | add | remove | projects | knowledge | workspace | preset list|show | module add|catalog | plugins [add|new] | skill install|path | web [on|off] | rules | features | tables | issues | changelog | question | todo | roadmap | totest | agents | codemap | index | <插件命令>");
   process.exitCode = command ? 1 : 0;
 }

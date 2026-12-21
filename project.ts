@@ -4,6 +4,7 @@ import { moduleMetadata } from "./modulemeta.ts";
 import { existsSync, readFileSync, watch, type FSWatcher } from "node:fs";
 import { join, dirname, relative, extname } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { decision } from "./knowledge.ts";
 import { buildModel, loadModules } from "./codemap/model.ts";
 import { toJson } from "./codemap/json.ts";
 import { RuleStore, LAYERS, ISSUE_TYPES, outline, editableText, versionOf, kindsFor, type DocKind, type Layer, type RuleItem } from "./rules/store.ts";
@@ -334,6 +335,7 @@ export class Project {
       docs.answerQuestion(Number(answer[1]), String(data.answer ?? ""));
       return done("docs", 200, { success: true });
     }
+    if (req.method === "POST" && path === "/knowledge/decision") return done("docs", 201, { path: decision(this.root, data) });
     if (req.method === "POST" && path === "/docs/requests") return done("docs", 201, { path: docs.saveRequest(String(data.name ?? ""), String(data.text ?? "")) });
     if (req.method === "POST" && path === "/docs/sketches") return done("docs", 201, { path: docs.saveSketch(query.get("name") ?? "", data as Buffer) });
     if (req.method === "POST" && path === "/docs/todo/move") {

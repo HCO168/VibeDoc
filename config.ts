@@ -58,6 +58,8 @@ export type Config = {
     // subdirectory names are the default schema of their files.
     publicMigrationDirs: string[];
     frontendRoots: string[];
+    typescriptRoots: string[];
+    tsconfig: string | null;
   };
   // AI index and freshness ledger (needs `codemap`): one condensed line per source file under `dir`, a ledger
   // of content hashes that marks function comments, behavior sections and index lines stale when the code they
@@ -126,6 +128,8 @@ export function loadConfig(root: string): Config {
           migrationsDir: typeof cm.migrationsDir === "string" ? cm.migrationsDir : null,
           publicMigrationDirs: strs(cm.publicMigrationDirs),
           frontendRoots: strs(cm.frontendRoots),
+          typescriptRoots: strs(cm.typescriptRoots),
+          tsconfig: typeof cm.tsconfig === "string" ? cm.tsconfig : null,
         }
       : null,
     index: raw.index && typeof raw.index === "object" ? { dir: str(raw.index.dir, `${docRoot}/index`), gate: raw.index.gate !== false } : null,

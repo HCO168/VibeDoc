@@ -5,6 +5,7 @@ import type { Sources } from "../modulemeta.ts";
 import type { Config } from "../config.ts";
 import { parseRust, type RustFile, type RustFn, type RustType } from "./rust.ts";
 import { replayMigrations, sqlRefs, type Schema, type Table, type SqlFunction } from "./sql.ts";
+import { analyzeTypeScript, type Source, type CallSite } from "./typescript.ts";
 import { parseFront, pathMatches, type FrontFile, type ClientFn } from "./frontend.ts";
 
 export const LAYERS = ["frontend", "api", "backend", "database"] as const;
@@ -30,7 +31,10 @@ export type FnNode = {
   fn: RustFn;
   module: string;
   sharedWith: string[];
-  layer: "api" | "backend" | "database";
+  layer: Layer;
+  language?: "typescript" | "rust";
+  sites?: CallSite[];
+  span?: [number, number];
   callees: Set<string>;
   callers: Set<string>;
   tables: Map<string, boolean>;
@@ -93,6 +97,7 @@ export type Model = {
   unassigned: { backend: string[]; frontend: string[] };
   // Every Rust source file of the configured crates, also those without functions or types (constants only).
   rustFiles: string[];
+  tsFiles: Map<string, Source>;
 };
 
 const BUILTIN_TYPES = new Set([
@@ -169,7 +174,7 @@ export function migrationSchema(root: string, cm: Pick<NonNullable<Config["codem
 
 export function buildModel(root: string, cfg: Config): Model {
   const { modules, shared } = loadModules(root, cfg);
-  const cm = cfg.codemap ?? { outDir: "", crates: [], migrationsDir: null, publicMigrationDirs: [], frontendRoots: [] };
+  const cm = cfg.codemap ?? { outDir: "", crates: [], migrationsDir: null, publicMigrationDirs: [], frontendRoots: [], typescriptRoots: [], tsconfig: null };
   const matchers = modules.map((m) => ({
     id: m.id,
     backend: m.backend.map(globToRegExp),
@@ -529,12 +534,38 @@ export function buildModel(root: string, cfg: Config): Model {
   // Frontend.
   const firstSegments = new Set(routes.map((r) => r.path.split("/")[1]).filter((s) => s && !s.startsWith("{") && !s.startsWith("<")));
   const front = new Map<string, FrontNode>();
+  const tsFiles = new Map<string, Source>();
+  const single = modules.length === 1 ? modules[0].id : null;
   for (const base of cm.frontendRoots) {
-    for (const abs of walkFiles(join(root, base), (p) => /\.(ts|tsx)$/.test(p) && !/(__tests__|\.test\.|\.spec\.|\.d\.ts$|\/locales\/)/.test(p))) {
+    for (const abs of walkFiles(join(root, base), (p) => /\.(?:[cm]?ts|tsx)$/.test(p) && !/(__tests__|\.test\.|\.spec\.|\.d\.[cm]?ts$|\/locales\/)/.test(p))) {
       const rel = relative(root, abs);
-      const module = fileModule(rel, "frontend");
+      const module = shared.get(rel) ?? fileModule(rel, "frontend") ?? (cfg.modulesFile ? null : single);
+      tsFiles.set(rel, { module: module ?? "platform", layer: "frontend" });
       if (!module) unassigned.frontend.push(rel);
       front.set(rel, { file: rel, module, parsed: parseFront(readFileSync(abs, "utf8"), firstSegments), uses: [], imports: [] });
+    }
+  }
+  for (const base of cm.typescriptRoots) {
+    for (const abs of walkFiles(join(root, base), p => /\.(?:[cm]?ts|tsx)$/.test(p) && !/\.d\.[cm]?ts$/.test(p))) {
+      const rel = relative(root, abs);
+      if (tsFiles.has(rel)) continue;
+      const module = shared.get(rel) ?? fileModule(rel, "backend") ?? (cfg.modulesFile ? null : single);
+      if (!module) unassigned.backend.push(rel);
+      tsFiles.set(rel, { module: module ?? "platform", layer: "backend" });
+    }
+  }
+  analyzeTypeScript(root, tsFiles, cm.tsconfig, fns);
+  const tsNodes = [...fns.values()].filter(n => n.language === "typescript");
+  for (const n of tsNodes) n.module = explicitFn.get(n.key) ?? n.module;
+  for (const n of tsNodes) {
+    n.sharedWith = [...new Set([...n.callers].map(id => fns.get(id)!.module).filter(m => m !== n.module))];
+    const client = front.get(n.file);
+    if (!client?.parsed.clientFns.some(c => c.name === n.fn.name)) continue;
+    for (const id of n.callers) {
+      const caller = front.get(fns.get(id)!.file);
+      if (caller && caller !== client && !caller.uses.some(u => u.file === n.file && u.fn === n.fn.name)) {
+        caller.uses.push({ file: n.file, fn: n.fn.name });
+      }
     }
   }
   const resolveImport = (fromFile: string, spec: string) => {
@@ -570,8 +601,6 @@ export function buildModel(root: string, cfg: Config): Model {
       const target = resolveImport(node.file, im.from);
       if (!target) continue;
       if (!node.imports.includes(target)) node.imports.push(target);
-      const t = front.get(target)!;
-      for (const name of im.names) if (t.parsed.clientFns.some((f) => f.name === name)) node.uses.push({ file: target, fn: name });
     }
     for (const spec of node.parsed.lazyImports.values()) {
       const target = resolveImport(node.file, spec);
@@ -603,7 +632,7 @@ export function buildModel(root: string, cfg: Config): Model {
     }
   }
 
-  return { root, modules, fns, routes, types, typeById, typeRefs, schema, tableModule, functionModule, tableUsers, sqlFunctionUsers, front, frontRoutes, backends, unassigned, rustFiles };
+  return { root, modules, fns, routes, types, typeById, typeRefs, schema, tableModule, functionModule, tableUsers, sqlFunctionUsers, front, frontRoutes, backends, unassigned, rustFiles, tsFiles };
 }
 
 export function clientFnsOf(model: Model, file: string): ClientFn[] {

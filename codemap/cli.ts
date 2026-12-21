@@ -56,7 +56,29 @@ function printFn(model: Model, n: FnNode) {
   if (n.handlerOf.length) console.log(`  接口：${n.handlerOf.map((r) => r.id).join("，")}`);
   if (n.callers.size) console.log(`  被调用：${[...n.callers].map(name).join("，")}`);
   if (n.callees.size) console.log(`  调用：${[...n.callees].map(name).join("，")}`);
+  for (const s of n.sites ?? []) console.log("  " + s.line + ":" + s.column + " " + s.expression + " → " + (s.target ?? "外部或未解析"));
   if (n.tables.size) console.log(`  表：${[...n.tables].map(([t, w]) => `${t}${w ? "（写）" : ""}`).join("，")}`);
+}
+
+// 两种语言共用有界遍历，递归和菱形调用只展开一次。
+function printChain(model: Model, start: FnNode, direction: "callers" | "callees", limit: number) {
+  console.log(direction === "callers" ? "  上游调用链" : "  下游调用链");
+  const seen = new Set([start.id]);
+  const queue = [{ node: start, depth: 0 }];
+  for (const { node, depth } of queue) {
+    if (depth >= limit) continue;
+    for (const id of node[direction]) {
+      const next = model.fns.get(id);
+      if (!next) continue;
+      const [from, to] = direction === "callers" ? [next, node] : [node, next];
+      const lines = from.sites?.filter(s => s.target === to.id).map(s => s.line + ":" + s.column);
+      console.log("    " + (depth + 1) + " · " + from.key + " → " + to.key + (lines?.length ? " @ " + lines.join(", ") : ""));
+      if (!seen.has(id)) {
+        seen.add(id);
+        queue.push({ node: next, depth: depth + 1 });
+      }
+    }
+  }
 }
 
 const [command, ...args] = process.argv.slice(2);
@@ -64,8 +86,20 @@ if (command === "generate") generate();
 else if (command === "fn" && args[0]) {
   const model = buildModel(root, cfg);
   const q = args[0].toLowerCase();
-  const hits = [...model.fns.values()].filter((n) => n.key.toLowerCase().includes(q));
-  hits.slice(0, 30).forEach((n) => printFn(model, n));
+  const exact = model.fns.get(args[0]);
+  const hits = exact ? [exact] : [...model.fns.values()].filter((n) => n.key.toLowerCase().includes(q));
+  const depth = args.includes("--depth") ? Number(args[args.indexOf("--depth") + 1]) : 1;
+  if (!Number.isInteger(depth) || depth < 1 || depth > 30) {
+    console.error("--depth 需要 1 至 30 的整数");
+    process.exit(1);
+  }
+  for (const n of hits.slice(0, 30)) {
+    printFn(model, n);
+    if (depth > 1) {
+      printChain(model, n, "callers", depth);
+      printChain(model, n, "callees", depth);
+    }
+  }
   if (hits.length > 30) console.log(`\n…共 ${hits.length} 个匹配，只显示前 30 个`);
   if (!hits.length) console.log("没有匹配的函数");
 } else if (command === "route" && args[0]) {
@@ -77,6 +111,6 @@ else if (command === "fn" && args[0]) {
     for (const f of r.frontend) console.log(`         前端：${f.file}${f.fn ? ` · ${f.fn}` : ""}`);
   }
 } else {
-  console.log("用法：vibedoc codemap generate | fn <名称> | route <路径片段>");
+  console.log("用法：vibedoc codemap generate | fn <名称> [--depth 层数] | route <路径片段>");
   process.exitCode = command ? 1 : 0;
 }

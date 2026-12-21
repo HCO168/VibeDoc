@@ -1,11 +1,11 @@
 # VibeDoc
 
-给「和 AI 一起写代码」的项目用的一整套项目管理系统：一份统一的 **AI 协作规则**、一套**文档目录约定**、给 AI 用的**命令**，和一个同时管理多个项目的本地**看板**。你用自然语言写规则、功能文档、需求、表变更和对问题的答复；AI 按约定的流程读取、出计划、实现、记录变更并标注状态。Rust + SQL + React/TypeScript 项目还能画出**代码地图**和**关系图**。
+给「和 AI 一起写代码」的项目用的一整套项目管理系统：一份统一的 **AI 协作规则**、一套**文档目录约定**、给 AI 用的**命令**，和一个同时管理多个项目的本地**看板**。你用自然语言写规则、功能文档、需求、表变更和对问题的答复；AI 按约定的流程读取、出计划、实现、记录变更并标注状态。TypeScript、Rust 及混合项目还能画出**代码地图**和**关系图**。
 
 - 一个仓库一份配置（`vibedoc.config.json`），所有文档都是仓库里的 Markdown 文件，随代码一起提交。
 - 一个看板服务管理本机所有登记过的项目，页面顶部切换。
 - 纯本地：只监听 `127.0.0.1`，写操作需要每次启动生成的令牌。
-- 要求 Node.js 23.6 或更高版本（原生运行 TypeScript），无第三方依赖。
+- 要求 Node.js 23.6 或更高版本（原生运行 TypeScript），TypeScript 编译器是标准依赖。
 
 > **致 AI 助手（Note for AI assistants）**
 >
@@ -80,6 +80,28 @@ vibedoc knowledge decide "包含关系的表达" --concepts "contain" --why "避
 
 详见[检索范围](doc/behavior/knowledge.md)和[本项目概念示例](doc/knowledge.json)。扩展检索可向 `searchKnowledge` 传入 `Retriever` 为片段打分，默认不运行向量模型。
 
+## TypeScript 和 Rust 函数调用链
+
+纯 TypeScript 仓库可在 `vibedoc.config.json` 中使用以下配置。已配置 `frontendRoots` 的 TS/TSX 前端会自动加入同一张函数图。多模块项目在模块清单的 `backend` 下列出服务和库路径，前端仍使用 `frontend`。
+
+```json
+{
+  "name": "示例",
+  "modules": { "core": "核心" },
+  "codemap": { "typescriptRoots": ["src"] },
+  "index": {}
+}
+```
+
+```sh
+vibedoc codemap generate
+vibedoc codemap fn 'src/client.ts::Client.load' --depth 4
+vibedoc index generate
+vibedoc index show src/client.ts
+```
+
+在「关系图」按名称查找函数，点击上游反查，点击节点查看定义和调用行列。两种语言共用 `codemap fn` 和 `--depth`。TypeScript 根据编译器签名解析别名、重导出、方法、重载和 JSX 组件。静态目标无法确定时标为外部或未解析。详见[分析边界和编号规则](doc/behavior/typescript.md)。
+
 ## AI 索引与过期检测
 
 给 AI 的项目缩略图，加上"改了一处，描述它的地方自动标成过期"。需要同时配置 `codemap` 和 `index`。
@@ -92,7 +114,7 @@ vibedoc knowledge decide "包含关系的表达" --concepts "contain" --why "避
   ```
 
   字段名都是常见英文单词，读起来一个词一个 token。`uses`、`api`、`reads`、`writes`、`defines` 每次按代码重新生成，不会和代码不符；只有 `role`（职责）和 `note`（约束与坑）由 AI 写，重新生成时保留。
-- **过期账本** `doc/index/ledger.json`（随代码提交）：每段描述连同它所描述对象的内容哈希一起记录——函数的 `///` 注释对应函数体，索引行的 role/note 对应源文件，行为与契约文档的小节对应它在标题下 `<!-- refs: 条目编号 文件::函数名 源码路径 table:schema.表 -->` 里列出的每个对象。对象变了而描述没变，就是过期；两者一起改了算已更新。引用的对象不存在会报「失效引用」。
+- **过期账本** `doc/index/ledger.json`（随代码提交）：每段描述连同它所描述对象的内容哈希一起记录——Rust 的 `///` 或 TypeScript 的 JSDoc 对应函数体，索引行的 role/note 对应源文件，行为与契约文档的小节对应它在标题下 `<!-- refs: 条目编号 文件::函数名 源码路径 table:schema.表 -->` 里列出的每个对象。对象变了而描述没变，就是过期；两者一起改了算已更新。引用的对象不存在会报「失效引用」。
   - 引用项可以是功能/规则/表变更条目编号、函数（`文件::函数名`，重名时写完整编号）、源码文件、目录（目录下任一文件增删改都算变化）和表（`table:schema.表`）。
   - 小节是 `#`、`##`、`###` 标题下到下一个标题之前的正文；一级标题下的开头正文也是一个小节，键名为 `文档路径#一级标题`。
   - 只有常量或 `static` 的 Rust 文件也有索引行；`changelogs`、`deploylogs`、`expired` 和索引目录即使位于行为或契约目录之下也不扫描。
@@ -114,6 +136,7 @@ npm 包名是 `vibe-document`；npm 上另一个名为 `vibedoc` 的包与本项
 
 ```bash
 git clone https://github.com/HCO168/VibeDoc.git ~/Documents/GitHub/VibeDoc
+npm ci --prefix ~/Documents/GitHub/VibeDoc
 ln -s ~/Documents/GitHub/VibeDoc/bin/vibedoc ~/.local/bin/vibedoc   # 任意在 PATH 中的目录
 ```
 
@@ -227,12 +250,14 @@ vibedoc serve       # 或打开 VibeDoc App
 | `codemap` | 可选，启用代码地图与关系图 |
 | `codemap.crates` | Rust crate 目录与库名；`mainName: "build-app"` 时 `src/main.rs` 以它调用的 `build_<x>_app` 命名为 `<x>_backend` 服务，否则以目录名命名 |
 | `codemap.migrationsDir` | SQL 迁移目录：子目录名即该目录下文件的默认 schema；直接放在目录里或位于 `publicMigrationDirs` 的文件使用 `public` 并最先重放 |
+| `codemap.typescriptRoots` | TypeScript 服务、库和工具源码目录 |
+| `codemap.tsconfig` | 可选，编译配置路径，默认读取仓库根目录的 tsconfig.json |
 | `codemap.frontendRoots` | 前端 TypeScript／React 源码目录 |
 | `index` | 可选（需要 `codemap`），启用 AI 索引与过期检测；`dir` 默认 `doc/index`，`gate: false` 关闭完成门禁 |
 | `watch` | 额外需要触发代码地图刷新的目录 |
 | `plugins` | 项目插件的模块路径（相对仓库根目录），见「插件」 |
 
-代码地图目前识别：Rust（axum 路由、serde 结构体、SQL 字面量）、按目录分 schema 的 PostgreSQL 迁移、TypeScript／React 前端（`<Route>` 页面与 `fetch` 封装）。其他技术栈照样可以用除代码地图外的全部功能。
+代码地图目前识别：Rust（axum 路由、serde 结构体、SQL 字面量）、按目录分 schema 的 PostgreSQL 迁移、TypeScript 函数与静态调用链、React 前端（`<Route>` 页面与 `fetch` 封装）。其他技术栈照样可以用除代码地图外的全部功能。
 
 ### `modules.yaml`
 

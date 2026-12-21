@@ -70,6 +70,7 @@ function makeAlpha() {
   write(join(A, "backend/api/src/main.rs"), "fn main() { let _ = api::build_app(); }\n");
   write(join(A, "backend/migrations/shop/0001_items.sql"), "CREATE TABLE shop.items (id BIGINT PRIMARY KEY, title TEXT NOT NULL);\n");
   write(join(A, "frontend/src/api.ts"), "const API = 'https://api.example.com';\nexport async function listItems() {\n  return (await fetch(`${API}/items`)).json();\n}\n");
+  write(join(A, "frontend/src/unused.ts"), 'import { listItems } from "./api";\nexport const unused = listItems;\n');
   write(join(A, "frontend/src/App.tsx"), 'import { Route } from "react-router-dom";\nimport ItemsPage from "./ItemsPage";\nexport default function App() { return <Route path="/items" element={<ItemsPage />} />; }\n');
   write(join(A, "frontend/src/ItemsPage.tsx"), 'import { listItems } from "./api";\nexport default function ItemsPage() { listItems(); return null; }\n');
   write(join(A, "tools/hello/plugin.ts"), [
@@ -93,7 +94,8 @@ let server: ChildProcess;
 let base = "";
 let token = "";
 async function api(method: string, path: string, data?: unknown, withToken = true) {
-  const res = await fetch(`${base}${path}`, { method, headers: { "Content-Type": "application/json", ...(withToken ? { "X-Board-Token": token } : {}) }, body: data === undefined ? undefined : JSON.stringify(data) });
+  // 同步 CLI 测试可能超过服务端的空闲超时，避免复用已关闭的测试连接。
+  const res = await fetch(`${base}${path}`, { method, headers: { Connection: "close", "Content-Type": "application/json", ...(withToken ? { "X-Board-Token": token } : {}) }, body: data === undefined ? undefined : JSON.stringify(data) });
   const text = await res.text();
   let json: any = text;
   try { json = JSON.parse(text); } catch {}
@@ -1018,4 +1020,64 @@ test("知识查询遵守 Git 忽略规则，拒绝向符号链接写决策", asy
   assert.deepEqual(searchKnowledge(root, "marker")[0].hits.map(h => h.file), ["visible.rs"]);
   symlinkSync(tmp, join(root, "doc"), "dir");
   assert.throws(() => decision(root, { title: "标题", concepts: "语义", why: "背景", choice: "选择", alternatives: "其他", consequences: "后果" }), /符号链接/);
+});
+
+test("TypeScript 独立项目：路径别名、重导出、重载、方法、递归与动态调用", () => {
+  const root = join(tmp, "typescript");
+  write(join(root, "vibedoc.config.json"), JSON.stringify({ name: "TS", modules: { core: "核心" }, codemap: { typescriptRoots: ["src"], tsconfig: "tsconfig.app.json" }, index: {} }));
+  write(join(root, "tsconfig.app.json"), JSON.stringify({ compilerOptions: { paths: { "@/*": ["./src/*"] } } }));
+  const library = (n: number) => [
+    "/** 返回一个常量。 */",
+    "export const leaf = () => " + n + ";",
+    "export function run(x: number): number;",
+    "export function run(x: string): number;",
+    "export function run(x: unknown) { return leaf(); }",
+    "export class Client { constructor() {} load() { return run(1); } }",
+    "export const object = { load() { return 0; } };",
+  ].join("\n");
+  write(join(root, "src/lib.ts"), library(1));
+  write(join(root, "src/barrel.ts"), 'export { Client as Service, leaf } from "./lib";');
+  write(join(root, "src/main.ts"), [
+    'import { Service as S, leaf } from "@/barrel";',
+    "export function main() { return new S().load(); }",
+    "export function other(leaf: () => number) { return leaf(); }",
+    "export function recurse(n: number): number { return n ? recurse(n-1) : main(); }",
+    "export function dynamic(x: any) { return x.load(); }",
+    "main();",
+  ].join("\n"));
+  write(join(root, "src/view.tsx"), "function Child() { return null; } export const View = () => <Child />;");
+  const run = (...args: string[]) => {
+    const r = vibedoc(root, ...args);
+    assert.equal(r.code, 0, r.out);
+    return r.out;
+  };
+  run("codemap", "generate");
+  const map = JSON.parse(read(join(root, "doc/modules/codemap.json")));
+  const fn = (id: string) => map.functions.find((f: any) => f.id === "src/" + id);
+  assert.deepEqual(fn("main.ts::main").callees.sort(), ["src/lib.ts::Client.constructor", "src/lib.ts::Client.load"]);
+  assert.deepEqual(fn("main.ts::other").callees, []);
+  assert.deepEqual(fn("main.ts::dynamic").callees, []);
+  assert.equal(fn("main.ts::dynamic").sites[0].target, null);
+  assert.deepEqual(fn("lib.ts::run").callers, ["src/lib.ts::Client.load"]);
+  assert.deepEqual(fn("lib.ts::leaf").callers, ["src/lib.ts::run"]);
+  assert.deepEqual(fn("view.tsx::View").callees, ["src/view.tsx::Child"]);
+  assert.ok(fn("main.ts::main").callers.includes("src/main.ts::<module>"));
+  assert.equal(fn("main.ts::main").sites[0].line, 2);
+  assert.equal(fn("main.ts::main").sites[0].column, 33);
+  assert.match(read(join(root, "doc/modules/core/backend.md")), /返回一个常量/);
+  assert.match(run("codemap", "fn", "src/lib.ts::leaf", "--depth", "6"), /src\/main.ts::recurse → src\/main.ts::main/);
+  assert.match(run("codemap", "fn", "src/main.ts::main", "--depth", "4"), /src\/lib.ts::run → src\/lib.ts::leaf/);
+  run("index", "generate");
+  assert.match(read(join(root, "doc/index/core.txt")), /src\/main.ts \[backend\].*uses: .*lib.ts/);
+  write(join(root, "src/lib.ts"), library(2));
+  assert.match(run("index", "stale"), /src\/lib.ts::leaf/);
+});
+
+test("混合项目在同一张图中保留前端函数和 Rust 函数", async () => {
+  const map = (await api("GET", "/api/p/alpha/codemap")).json;
+  const client = map.functions.find((f: any) => f.id === "frontend/src/api.ts::listItems");
+  assert.equal(client.layer, "frontend");
+  assert.deepEqual(map.frontendFiles.find((f: any) => f.file.endsWith("/unused.ts")).calls, []);
+  assert.deepEqual(client.callers, ["frontend/src/ItemsPage.tsx::ItemsPage"]);
+  assert.ok(map.functions.some((f: any) => f.language === "rust" && f.key.includes("list_items")));
 });

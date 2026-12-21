@@ -429,6 +429,9 @@ async function loadCode() {
   const data = await getJson("/codemap");
   // Without a code map the server sends only the module list.
   for (const k of ["functions", "routes", "tables", "types", "frontendFiles", "frontendRoutes", "backends"]) data[k] ??= [];
+  if (!data.routes.length && state.mapLayer === "api" && data.functions.some(f => f.language === "typescript")) {
+    state.mapLayer = data.frontendFiles.length ? "frontend" : "backend";
+  }
   data.fnById = new Map(data.functions.map((f) => [f.id, f]));
   data.routeById = new Map(data.routes.map((r) => [r.id, r]));
   data.tableByKey = new Map(data.tables.map((t) => [t.key, t]));
@@ -463,7 +466,7 @@ function frontGroup(file) {
   return "其他";
 }
 const apiGroup = (r) => `/${r.path.split("/")[1] || ""}`;
-const backendGroups = (f) => (f.backends.length ? f.backends : [NO_BACKEND]);
+const backendGroups = (f) => f.language === "typescript" ? ["TypeScript · " + f.module] : (f.backends.length ? f.backends : [NO_BACKEND]);
 function structGroup(file) {
   const crate = file.split("/")[1];
   const stem = file.split("/").pop().replace(/\.rs$/, "");
@@ -517,6 +520,7 @@ function targetPlace(target) {
     const f = c.fnById.get(id);
     const route = c.routes.find((r) => r.handler === id);
     if (route) return { layer: "api", group: apiGroup(route), key: `route:${route.id}` };
+    if (f.layer === "frontend") return { layer: "frontend", group: frontGroup(f.file), key: target };
     if (f.layer === "database" && f.tables.length) return { layer: "database", group: tableSchema(f.tables[0].name), key: target };
     return { layer: "backend", group: backendGroups(f)[0], key: target };
   }
@@ -1822,6 +1826,7 @@ function fnRow(f) {
     h("div", {}, h("span", { class: "k" }, "位置："), h("span", { class: "mono" }, `${f.file}:${f.line}`)),
     state.code.routes.filter((r) => r.handler === f.id).length ? h("div", {}, h("span", { class: "k" }, "接口："), joinNodes(state.code.routes.filter((r) => r.handler === f.id).map((r) => h("span", { class: "link mono", onclick: () => goTo(`route:${r.id}`) }, r.id)))) : null,
     f.callers.length ? h("div", {}, h("span", { class: "k" }, "被调用："), joinNodes(f.callers.map(fnRef))) : null,
+    ...(f.sites || []).map(s => h("div", {}, h("span", { class: "k" }, s.line + ":" + s.column + " · "), s.target ? fnRef(s.target) : "外部或未解析 · " + s.expression)),
     f.callees.length ? h("div", {}, h("span", { class: "k" }, "调用："), joinNodes(f.callees.map(fnRef))) : null,
     f.tables.length ? h("div", {}, h("span", { class: "k" }, "表："), joinNodes(f.tables.map((t) => h("span", { class: "link mono", onclick: () => goTo(`table:${t.name}`) }, `${t.name}${t.write ? "（写）" : ""}`)))) : null,
     rulesFor(key).length ? h("div", {}, h("span", { class: "k" }, "相关规则："), joinNodes(rulesFor(key).map((r) => h("span", { class: "link", onclick: () => openRule(r) }, `${r.id} ${r.title}（${STATUS[r.effective]}）`)))) : null,
@@ -2051,7 +2056,7 @@ function mapContent(group, layer) {
   }
   if (layer === "backend") {
     const fns = backendFns().filter((f) => backendGroups(f).includes(group) && matches(f.key, f.docs));
-    const note = group === NO_BACKEND ? "这些函数不在任何后端服务的入口调用链上（测试辅助、未接入或经动态方式调用）。" : `从 ${group} 入口沿调用和路由能到达的业务函数；被多个后端共用的函数在每个后端下都会出现。`;
+    const note = group.startsWith("TypeScript · ") ? "按模块列出 TypeScript 函数。展开查看上下游、调用位置和未解析项。" : group === NO_BACKEND ? "这些函数不在任何后端服务的入口调用链上（测试辅助、未接入或经动态方式调用）。" : `从 ${group} 入口沿调用和路由能到达的业务函数；被多个后端共用的函数在每个后端下都会出现。`;
     return [h("div", { class: "empty", style: "padding:0 0 4px" }, note), ...byFile(fns)];
   }
   if (layer === "database") {
@@ -2096,6 +2101,7 @@ function mapContent(group, layer) {
       h("div", { class: "file-h" }, `访问这些表的数据访问函数（${repo.length}）`), ...byFile(repo),
     ];
   }
+  const functions = c.functions.filter(f => f.layer === "frontend" && frontGroup(f.file) === group && matches(f.key, f.docs));
   const files = c.frontendFiles.filter((f) => frontGroup(f.file) === group && matches(f.file, f.clientFns.map((x) => x.name).join(" ")));
   const pages = c.frontendRoutes.filter((r) => frontGroup(r.target || r.file) === group);
   return [
@@ -2113,6 +2119,7 @@ function mapContent(group, layer) {
         f.routes.length ? h("div", {}, h("span", { class: "k" }, "接口："), joinNodes(f.routes.map((id) => h("span", { class: "link mono", onclick: () => goTo(`route:${id}`) }, id)))) : null,
       ]);
     }),
+    ...(functions.length ? byFile(functions) : []),
   ];
 }
 function renderMap() {
@@ -2262,7 +2269,7 @@ function fnNode(id, shown, memo, depth) {
     h("div", {}, h("span", { class: "link mono", onclick: () => goTo(`fn:${id}`) }, f.key), again ? h("span", { class: "sub" }, "（同上，已展开）") : null),
     f.docs ? h("div", { class: "sub" }, firstPara(f.docs)) : null);
   if (again) return mmNode(card, []);
-  const callees = depth >= 7 ? [] : f.callees.filter((c) => state.graph.allFns || reachesDb(c, memo));
+  const callees = depth >= 7 ? [] : f.callees.filter((c) => f.language === "typescript" || state.graph.allFns || reachesDb(c, memo));
   const kids = [
     ...callees.map((c) => fnNode(c, shown, memo, depth + 1)).filter(Boolean),
     ...f.tables.map((t) => {
@@ -2369,7 +2376,7 @@ function focusGraph(key) {
   if (kind === "fn") {
     const f = c.fnById.get(id);
     if (!f) return null;
-    return { label: f.key, info: "函数 → 它的调用链 → 读写的表。",
+    return { label: f.key, info: f.language === "typescript" ? "TypeScript 静态调用链。点上游函数反向追溯，点函数名查看调用位置。" : "函数 → 它的调用链 → 读写的表。",
       up: up("上游：", [...c.routes.filter((r) => r.handler === id).map((r) => graphLink(`route:${r.id}`, `${r.method} ${r.path}`)), ...f.callers.map((x) => graphLink(`fn:${x}`, c.fnById.get(x)?.key || x))]),
       tree: h("div", { class: "mm" }, fnNode(id, new Set(), memo, 0)) };
   }
@@ -2422,12 +2429,20 @@ function renderGraph() {
   const root = roots.find((r) => r.id === state.graph.page);
   const set = (k, v, store) => { state.graph[k] = v; if (store) remember(store, typeof v === "boolean" ? (v ? "1" : "0") : v); closePopover(); render(); };
 
-  const focus = state.graph.focus ? focusGraph(state.graph.focus) : null;
-  const side = h("div", { class: "mods" }, h("div", { class: "grp-h" }, "前端（按应用／页面目录）"), groups.map(([g]) => h("button", { class: g === group && !focus ? "on" : "", onclick: () => { state.graph.focus = null; set("group", g); } },
+  const choices = c.functions.filter(f => matches(f.key, f.docs));
+  const focusKey = state.graph.focus || (!root && choices.length ? "fn:" + choices[0].id : null);
+  const focus = focusKey ? focusGraph(focusKey) : null;
+  const tsFocus = focusKey?.startsWith("fn:") && c.fnById.get(focusKey.slice(3))?.language === "typescript";
+  const side = h("div", { class: "mods" }, groups.length ? h("div", { class: "grp-h" }, "前端（按应用／页面目录）") : null, groups.map(([g]) => h("button", { class: g === group && !focus ? "on" : "", onclick: () => { state.graph.focus = null; set("group", g); } },
     h("span", { class: "mono" }, g), h("span", { class: "c" }, graphRoots(g).length))));
-  const chips = focus ? h("div", { class: "chips" }, h("span", { class: "chip mono on" }, focus.label), h("button", { class: "chip", onclick: () => set("focus", null) }, "返回页面视图"))
+  if (choices.length) {
+    side.append(h("div", { class: "grp-h" }, "函数（用顶栏搜索）"));
+    for (const f of choices.slice(0, 100)) side.append(h("button", { title: f.key, class: focusKey === "fn:" + f.id ? "on" : "", onclick: () => set("focus", "fn:" + f.id) }, h("span", { class: "mono" }, f.key)));
+    if (choices.length > 100) side.append(h("div", { class: "note" }, "仅显示前 100 项，请缩小搜索范围"));
+  }
+  const chips = focus ? h("div", { class: "chips" }, h("span", { class: "chip mono on" }, focus.label), root ? h("button", { class: "chip", onclick: () => set("focus", null) }, "返回页面视图") : null)
     : h("div", { class: "chips" }, roots.map((r) => h("button", { class: `chip mono ${r.id === state.graph.page ? "on" : ""}`, title: r.sub, onclick: () => set("page", r.id) }, r.label)));
-  const bar = h("div", { class: "graph-bar" },
+  const bar = tsFocus ? null : h("div", { class: "graph-bar" },
     h("span", { class: "tabs" },
       h("button", { class: state.graph.bodies === "inline" ? "on" : "", onclick: () => set("bodies", "inline", "graphBodies") }, "数据体全部展开"),
       h("button", { class: state.graph.bodies === "popover" ? "on" : "", onclick: () => set("bodies", "popover", "graphBodies") }, "点击弹出数据体")),
@@ -2436,7 +2451,7 @@ function renderGraph() {
 
   const tree = focus ? focus.tree : root ? pageTree(root) : h("div", { class: "empty" }, "这个分组没有页面");
   const info = h("div", { class: "empty", style: "padding:0 0 8px" }, focus ? focus.info : "页面 → 接口（含请求与响应数据体） → 处理函数及其调用链 → 读写的表。",
-    state.graph.focus?.startsWith("table:") ? "" : "默认只沿通向数据库的调用展开；同一接口下重复出现的函数只展开一次。", "点名称跳到代码地图。");
+    focus ? "" : "默认只沿通向数据库的调用展开；同一接口下重复出现的函数只展开一次。", "点名称跳到代码地图。");
   return [h("div", { class: "map" }, side, h("div", { class: "panel" }, chips, bar, info, focus?.up, tree))];
 }
 

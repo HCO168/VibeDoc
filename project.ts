@@ -74,6 +74,11 @@ export class Project {
   // Resolves once the plugins are loaded; requests wait for it.
   ready: Promise<void>;
   private codemap: string | null = null;
+  private model: ReturnType<typeof buildModel> | null = null;
+
+  private codeModel() {
+    return this.model ??= buildModel(this.root, this.cfg);
+  }
   // AI index scan (index/fresh.ts), rebuilt lazily after code, document or status changes.
   private indexScan: Scan | null = null;
   private clients = new Set<ServerResponse>();
@@ -161,12 +166,12 @@ export class Project {
 
   private scanIndex(): Scan {
     if (!this.cfg.codemap || !this.cfg.index) throw Object.assign(new Error("这个项目没有启用 AI 索引"), { status: 404 });
-    return (this.indexScan ??= scan(this.root, this.cfg));
+    return (this.indexScan ??= scan(this.root, this.cfg, this.codeModel()));
   }
 
   private codemapJson() {
     return (this.codemap ??= JSON.stringify(
-      this.cfg.codemap ? toJson(buildModel(this.root, this.cfg)) : { disabled: true, modules: [...this.titles()].map(([id, title]) => ({ id, title })) },
+      this.cfg.codemap ? toJson(this.codeModel()) : { disabled: true, modules: [...this.titles()].map(([id, title]) => ({ id, title })) },
     ));
   }
 
@@ -192,6 +197,7 @@ export class Project {
     }, 400);
     const onCode = debounce(() => {
       this.codemap = null;
+      this.model = null;
       this.indexScan = null;
       this.cfg = loadConfig(this.root);
       this.docs = new DocSystem(this.root, this.cfg);
@@ -226,8 +232,10 @@ export class Project {
     watchPath(cfg.issuesDir, (f) => f.endsWith(".md") && onIssues());
     for (const d of new Set([cfg.docs.root, cfg.docs.human, ...(cfg.docs.roadmap.startsWith(`${cfg.docs.root}/`) ? [] : [cfg.docs.roadmap])])) watchPath(d, () => onDocs());
     if (cfg.codemap) {
-      const dirs = [...cfg.codemap.crates.map((c) => `${c.dir}/src`), ...(cfg.codemap.migrationsDir ? [cfg.codemap.migrationsDir] : []), ...cfg.codemap.frontendRoots, ...cfg.watch];
+      const dirs = [...cfg.codemap.crates.map((c) => `${c.dir}/src`), ...(cfg.codemap.migrationsDir ? [cfg.codemap.migrationsDir] : []), ...cfg.codemap.frontendRoots, ...cfg.codemap.typescriptRoots, ...cfg.watch];
       for (const d of new Set(dirs)) watchPath(d, onCode);
+      const config = cfg.codemap.tsconfig ?? "tsconfig.json";
+      watchPath(dirname(config), f => f === config.split("/").pop() && onCode());
     }
     if (cfg.modulesFile) watchPath(dirname(cfg.modulesFile), (f) => f === cfg.modulesFile!.split("/").pop() && onCode());
     watchPath("vibedoc.config.json", () => onCode());
@@ -305,6 +313,8 @@ export class Project {
       this.cfg = loadConfig(this.root);
       this.docs = new DocSystem(this.root, this.cfg);
       this.codemap = null;
+      this.model = null;
+      this.indexScan = null;
       this.rules.titles = this.features.titles = this.titles();
       this.emit("projects");
       return done("code", 201, { file });

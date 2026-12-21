@@ -1,7 +1,7 @@
 // Freshness ledger and AI index.
 //
 // Every piece of descriptive text is recorded together with a hash of what it describes:
-//   function comment (`///`)   ← the function body
+//   function comment (`///` or JSDoc)   ← the function body
 //   AI index line (role/note)  ← the source file
 //   behavior/contract section  ← each item it lists in `<!-- refs: ... -->` (feature/rule/table ids, functions, files, tables)
 // When the described thing changes and the text does not, the text is stale. Text that changed together with
@@ -177,8 +177,8 @@ export function scan(root: string, cfg: Config, model = buildModel(root, cfg)): 
   const fns = new Map<string, FnState>();
   const byKey = new Map<string, string[]>();
   for (const n of model.fns.values()) {
-    const lines = source(n.file).split("\n");
-    const body = hash(norm(lines.slice(n.fn.line - 1, n.fn.endLine).join("\n")));
+    if (n.language === "typescript" && n.fn.name === "<module>") continue;
+    const body = hash(norm(n.span ? source(n.file).slice(...n.span) : source(n.file).split("\n").slice(n.fn.line - 1, n.fn.endLine).join("\n")));
     const comment = n.fn.docs.trim() ? hash(norm(n.fn.docs)) : "";
     const rec = pair(ledger.fns[n.id]);
     const changed = !rec || rec[0] !== body;
@@ -188,7 +188,7 @@ export function scan(root: string, cfg: Config, model = buildModel(root, cfg)): 
     byKey.set(n.key, [...(byKey.get(n.key) ?? []), n.id]);
   }
 
-  // Index entries: every Rust file with items and every scanned frontend file.
+  // Index entries: every Rust file with items and every scanned TypeScript file.
   const { modules: defs, shared } = loadModules(root, cfg);
   const matchers = defs.map((m) => ({ id: m.id, backend: m.backend.map(globToRegExp), frontend: m.frontend.map(globToRegExp) }));
   const fileModule = (rel: string, layer: "backend" | "frontend") => shared.get(rel) ?? matchers.find((m) => m[layer].some((re) => re.test(rel)))?.id ?? "platform";
@@ -205,7 +205,7 @@ export function scan(root: string, cfg: Config, model = buildModel(root, cfg)): 
     const names = [...source(path).matchAll(CONST_RE)];
     if (names.length) constsOfFile.set(path, names.filter((m) => m[1]).map((m) => m[2]));
   }
-  const paths = [...new Set([...fnsOfFile.keys(), ...typesOfFile.keys(), ...constsOfFile.keys(), ...model.front.keys()])].sort();
+  const paths = [...new Set([...fnsOfFile.keys(), ...typesOfFile.keys(), ...constsOfFile.keys(), ...model.tsFiles.keys()])].sort();
   const short = shortNames(paths);
   const cap = (xs: string[], n: number) => (xs.length > n ? [...xs.slice(0, n), `+${xs.length - n}`] : xs);
   const entries = new Map<string, Entry>();
@@ -222,7 +222,11 @@ export function scan(root: string, cfg: Config, model = buildModel(root, cfg)): 
       for (const f of front.imports) uses.add(short.get(f) ?? f);
       for (const cf of front.parsed.clientFns) for (const c of cf.calls) api.add(`${c.method ?? "GET"} ${c.path}`);
       for (const c of front.parsed.looseCalls) api.add(`${c.method ?? "GET"} ${c.path}`);
-      defines = front.parsed.exports;
+      defines = [...new Set([...front.parsed.exports, ...own.filter(n => n.fn.vis === "pub").map(n => n.fn.name)])];
+      for (const n of own) for (const id of n.callees) {
+        const file = model.fns.get(id)?.file;
+        if (file && file !== path) uses.add(short.get(file) ?? file);
+      }
     } else {
       const counts = new Map<string, number>();
       for (const n of own) counts.set(n.layer, (counts.get(n.layer) ?? 0) + 1);
@@ -241,7 +245,7 @@ export function scan(root: string, cfg: Config, model = buildModel(root, cfg)): 
     const mine = written.get(path) ?? { role: "", note: "" };
     const file = hash(source(path));
     const text = mine.role || mine.note ? hash(`${mine.role}\n${mine.note}`) : "";
-    const module = front ? (front.module ?? "platform") : fileModule(path, "backend");
+    const module = model.tsFiles.get(path)?.module ?? fileModule(path, "backend");
     entries.set(path, {
       path, module, layer, role: mine.role, note: mine.note,
       uses: cap([...uses].sort(), 12), api: cap([...api].sort(), 12), reads: cap([...reads].sort(), 12), writes: cap([...writes].sort(), 12), defines: cap([...new Set(defines)], 12),
@@ -259,10 +263,10 @@ export function scan(root: string, cfg: Config, model = buildModel(root, cfg)): 
 
   const resolveFn = (ref: string): string | null => {
     const r = ref.replace(/^fn:/, "");
-    if (model.fns.has(r)) return r;
+    if (fns.has(r)) return r;
     const ids = byKey.get(r);
     if (ids?.length === 1) return ids[0];
-    const tail = [...model.fns.values()].filter((n) => n.id.endsWith(`::${r}`));
+    const tail = [...fns.values()].filter((n) => n.id.endsWith(`::${r}`));
     return tail.length === 1 ? tail[0].id : null;
   };
   const resolveRef = (ref: string): RefState => {
@@ -494,8 +498,8 @@ export function gateIssues(s: Scan, id: string, impl: string[]): string[] {
   }
   for (const fid of fnIds) {
     const f = s.fns.get(fid)!;
-    if (f.state === "stale") issues.push(`函数注释待更新：${f.key}（${f.file}:${f.line}），函数改了而 /// 没改；仍准确就 \`vibedoc index ack ${f.key}\``);
-    else if (f.state === "bare" && !f.confirmed) issues.push(`函数缺注释：${f.key}（${f.file}:${f.line}），补 /// 一句话说明；名字已说明一切就 \`vibedoc index ack ${f.key}\``);
+    if (f.state === "stale") issues.push(`函数注释待更新：${f.key}（${f.file}:${f.line}），函数改了而注释没改；仍准确就 \`vibedoc index ack ${f.key}\``);
+    else if (f.state === "bare" && !f.confirmed) issues.push(`函数缺注释：${f.key}（${f.file}:${f.line}），补一句函数说明（Rust 用 ///，TypeScript 用 JSDoc）；名字已说明一切就 \`vibedoc index ack ${f.key}\``);
   }
   for (const p of files) {
     const e = s.entries.get(p);

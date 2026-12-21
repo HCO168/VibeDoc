@@ -9,6 +9,9 @@ export function toJson(model: Model) {
     functions: [...model.fns.values()].map((n) => ({
       id: n.id,
       key: n.key,
+      language: n.language ?? "rust",
+      sites: n.sites,
+      endLine: n.fn.endLine,
       module: n.module,
       layer: n.layer,
       file: n.file,
@@ -59,7 +62,7 @@ export function toJson(model: Model) {
         .map((r) => r.id),
       imports: f.imports,
       // Requests this file itself makes: imported client functions, inline calls, and its own unexported helpers.
-      // An exported client function counts where it is imported, so an API module does not claim every route.
+      // An exported client function counts where it is called, so an API module does not claim every route.
       calls: model.routes
         .filter((r) => r.frontend.some((x) =>
           f.uses.some((u) => u.file === x.file && u.fn === x.fn) ||

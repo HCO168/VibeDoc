@@ -53,7 +53,7 @@ function header(model: Model, mod: ModuleDef, layer: Page, meta: { generatedAt: 
     `${nav} · [总览](../INDEX.md)`,
     "",
     `> 本文件由 \`vibedoc codemap generate\` 根据代码自动生成（${meta.generatedAt}，\`${meta.head}\`），请勿手改，下次生成会覆盖。`,
-    `> 函数说明来自代码中的 \`///\` 注释；要改逻辑请提需求，不要改这里。调用关系按名称推断，方法调用（\`a.b()\`）与 trait 调用不追踪。`,
+    `> Rust 读取 /// 并按名称推断调用，不追踪方法与 trait。TypeScript 读取 JSDoc，用编译器解析静态调用，行列从 1 开始。`,
     `> 叙述性文档：${docs}`,
     "",
   ].join("\n");
@@ -65,7 +65,7 @@ function fnEntry(model: Model, n: FnNode, from: string): string {
   lines.push(`<a id="${fnAnchor(n)}"></a>`);
   lines.push("");
   if (n.fn.docs) lines.push(n.fn.docs.split("\n").map((l) => `> ${l}`).join("\n"), "");
-  lines.push("```rust");
+  lines.push("```" + (n.language ?? "rust"));
   lines.push(n.fn.signature);
   lines.push("```");
   lines.push("");
@@ -75,6 +75,9 @@ function fnEntry(model: Model, n: FnNode, from: string): string {
   const callers = [...n.callers].filter((c) => !n.handlerOf.some((r) => r.owner === c));
   if (callers.length) lines.push(`- 被调用：${list(callers.map((c) => fnLink(model, c, from)))}`);
   if (n.callees.size) lines.push(`- 调用：${list([...n.callees].map((c) => fnLink(model, c, from)))}`);
+  for (const site of n.sites ?? []) {
+    lines.push("- " + site.line + ":" + site.column + " · " + (site.target ? fnLink(model, site.target, from) : "外部或未解析：" + cell(site.expression)));
+  }
   const reads = [...n.tables].filter(([, w]) => !w).map(([t]) => tableLink(model, t, from));
   const writes = [...n.tables].filter(([, w]) => w).map(([t]) => tableLink(model, t, from));
   if (reads.length) lines.push(`- 读表：${list(reads)}`);
@@ -292,6 +295,8 @@ function renderDatabase(model: Model, mod: ModuleDef): string {
 
 function renderFrontend(model: Model, mod: ModuleDef): string {
   const out: string[] = [];
+  const functions = [...model.fns.values()].filter(n => n.module === mod.id && n.layer === "frontend");
+  if (functions.length) out.push("## TypeScript 函数", "", fnSections(model, functions, mod.id));
   const pageRoutes = model.frontRoutes.filter((r) => r.module === mod.id);
   out.push(`## 页面路由`, "");
   if (pageRoutes.length) {

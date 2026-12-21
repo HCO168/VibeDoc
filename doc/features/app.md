@@ -35,7 +35,7 @@ AI 或开发者可从本机项目列表按任务或文件定位所属仓库和�
 ## 项目知识
 
 ### 概念检索、设计决策、影响分析与跨仓库关联
-<!-- feature:app-f5 status=doing h=53f4821844 date=2026-12-20 -->
-> <!--feature-badge--> 🔵 **开发中** · `app-f5` · 2026-12-20
+<!-- feature:app-f5 status=done h=53f4821844 date=2026-12-20 impl=knowledge.ts%3A%3AsearchKnowledge%2Cknowledge.ts%3A%3Adecision%2Cworkspace.ts%3A%3Aimpact%2Cweb%2Findex.html%3A%3ArenderKnowledge -->
+> <!--feature-badge--> 🟢 **已持久化** · `app-f5` · 2026-12-20
 
 智能体和开发者可以从命令行和看板查询概念、别名与相关语义，追溯设计取舍，定位语言包、实现、功能和测试，并沿工作区依赖查找其他项目中的使用位置。区分显式关联与文本候选，未配置代码地图时也可使用，预留向量检索扩展。

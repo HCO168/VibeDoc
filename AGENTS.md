@@ -35,4 +35,6 @@
 
 ## 本项目专属规则
 
-（在这里写本项目特有的规则；上面的区块由 `vibedoc agents sync` 维护。）
+（上面的区块由 `vibedoc agents sync` 维护。）
+
+- 测试（用户 2026-12-21 要求）：在用户的 Mac 上只跑小规模单元测试，例如 `node --test --test-name-pattern="<用例名>" test/vibedoc.test.ts` 跑少数几个用例，不并行跑多份。全套 `test/vibedoc.test.ts` 与重型前端测试放到家庭台式机上跑，台式机不可用时等待，不改在 Mac 上跑。

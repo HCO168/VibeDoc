@@ -3,28 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>VibeDoc</title>
 <style>
 :root {
   --bg: #f6f7f9; --panel: #ffffff; --panel-2: #f0f2f5; --border: #dfe3e8; --text: #1d2329; --muted: #66707a; --accent: #2f6fde; --accent-bg: #e8f0fd;
   --new: #6b7280; --new-bg: #f1f2f4; --confirm: #7c3aed; --confirm-bg: #f2ecfe; --doing: #2563eb; --doing-bg: #e8f0fe;
   --modified: #c2410c; --modified-bg: #fff1e6; --done: #15803d; --done-bg: #e8f6ec; --parked: #8a8f98; --danger: #c62828;
-  --warn: #b45309;
+  --warn: #b45309; --on-accent: #ffffff; --head-h: 88px;
+  color-scheme: light dark; accent-color: var(--accent);
   font-family: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #15181c; --panel: #1d2126; --panel-2: #252a30; --border: #333a42; --text: #e6e9ec; --muted: #9aa3ad; --accent: #6ea0ff; --accent-bg: #1f2c44;
     --new: #a3aab3; --new-bg: #2a2f35; --confirm: #b794f6; --confirm-bg: #2d2540; --doing: #7aa7ff; --doing-bg: #1f2b44;
-    --modified: #ff9a5c; --modified-bg: #3a2618; --done: #5fd38a; --done-bg: #1b3326; --parked: #7d848c; --danger: #ff7a7a; --warn: #f3b25b;
+    --modified: #ff9a5c; --modified-bg: #3a2618; --done: #5fd38a; --done-bg: #1b3326; --parked: #7d848c; --danger: #ff7a7a; --warn: #f3b25b; --on-accent: #0f1726;
   }
 }
 * { box-sizing: border-box; }
+html { scrollbar-gutter: stable; }
 body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
 button:hover { border-color: var(--accent); }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.primary:hover { filter: brightness(1.08); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 button.small { padding: 2px 8px; font-size: 12px; }
 button.graph-btn { padding: 1px 5px; line-height: 0; color: var(--muted); }
 button.graph-btn:hover { color: var(--accent); }
@@ -32,14 +37,34 @@ button.graph-btn:hover { color: var(--accent); }
 input, select, textarea { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
 textarea { width: 100%; min-height: 160px; resize: vertical; line-height: 1.6; }
 code, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; }
-header { position: sticky; top: 0; z-index: 5; display: flex; gap: 10px; align-items: center; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-header h1 { font-size: 16px; margin: 0 8px 0 0; }
+/* Two fixed rows: controls, then the tabs. --head-h follows the real height, for the sticky side lists below it. */
+header { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--border); }
+header h1 { font-size: 16px; margin: 0 6px 0 0; }
+.bar-top { display: flex; gap: 8px; align-items: center; padding: 8px 16px 4px; }
+.bar-top #search { width: 200px; min-width: 90px; flex: 0 1 200px; }
+.bar-nav { display: flex; gap: 12px; align-items: center; padding: 0 16px; }
+.bar-nav #module { margin-left: auto; max-width: 220px; padding: 3px 8px; font-size: 13px; }
 .tabs { display: flex; gap: 2px; background: var(--panel-2); border-radius: 8px; padding: 2px; }
 .tabs button { border: 0; background: transparent; }
 .tabs button.on { background: var(--panel); box-shadow: 0 0 0 1px var(--border); }
+header .tabs { background: none; border-radius: 0; padding: 0; gap: 0; min-width: 0; overflow-x: auto; scrollbar-width: none; margin-left: -10px; }
+header .tabs button { position: relative; flex: none; padding: 7px 10px 9px; border-radius: 0; color: var(--muted); outline-offset: -3px; }
+header .tabs button:hover { color: var(--text); }
+header .tabs button.on { background: none; box-shadow: none; color: var(--accent); }
+header .tabs button.on::after { content: ""; position: absolute; inset: auto 10px 0; border-bottom: 2px solid var(--accent); }
+header .tabs button.sep { margin-left: 17px; }
+header .tabs button.sep::before { content: ""; position: absolute; left: -9px; top: 9px; bottom: 11px; border-left: 1px solid var(--border); }
+.tabs .rulecount { margin-left: 5px; }
+/* The seldom-used actions. Without popover support the menu is simply part of the page. */
+#more-menu { border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); padding: 4px; }
+#more-menu button { display: block; width: 100%; border: 0; text-align: left; padding: 7px 12px; }
+#more-menu button:hover { background: var(--accent-bg); }
+@supports selector(:popover-open) {
+  #more-menu { position: fixed; inset: 46px 16px auto auto; margin: 0; min-width: 160px; box-shadow: 0 8px 28px rgba(0, 0, 0, .18); }
+}
 .spacer { flex: 1; }
-.project-select { font-weight: 600; max-width: 220px; }
-.live { font-size: 12px; color: var(--muted); }
+.project-select { font-weight: 600; max-width: 200px; min-width: 80px; flex: 0 1 auto; }
+.live { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .live.ok::before { content: "●"; color: var(--done); margin-right: 4px; }
 main { padding: 14px 16px 40px; }
 .chips { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
@@ -65,7 +90,11 @@ main { padding: 14px 16px 40px; }
 .st.done { background: var(--done-bg); color: var(--done); } .st.parked { background: var(--panel-2); color: var(--parked); }
 .st.released { background: var(--done); color: var(--panel); }
 .st.moved { background: var(--accent-bg); color: var(--accent); }
-.issue .head { cursor: default; flex-wrap: wrap; }
+.issue .head { flex-wrap: wrap; align-items: center; }
+.issue .head .name { border: 0; background: none; padding: 0; text-align: left; flex: 0 1 auto; }
+.issue .head .name:hover { color: var(--accent); }
+.issue .brief { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 4px 0 0; cursor: pointer; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.issue .tag.sev-高 { background: var(--danger); color: var(--panel); }
 .issue .st { border: 0; cursor: pointer; }
 .issue .tag.bug { background: var(--modified-bg); color: var(--modified); }
 .issue .detail { cursor: default; }
@@ -113,7 +142,7 @@ main { padding: 14px 16px 40px; }
 .roadmap-card fieldset, .milestone-editor fieldset { border: 1px solid var(--border); border-radius: 8px; min-width: 0; margin: 0 0 8px; }
 .roadmap-card fieldset label, .milestone-editor fieldset label { display: flex; gap: 6px; align-items: baseline; }
 .roadmap-card .roadmap-meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.roadmap-link { scroll-margin-top: 105px; }
+.roadmap-link { scroll-margin-top: calc(var(--head-h) + 12px); }
 .roadmap-link:focus { outline: 2px solid var(--accent); }
 .milestone-editor label { display: grid; gap: 4px; }
 .milestone-editor .doc-bar { justify-content: flex-start; }
@@ -170,17 +199,34 @@ main { padding: 14px 16px 40px; }
 .connect li { margin: 6px 0; }
 .connect .cmd { background: var(--panel-2); border-radius: 4px; padding: 1px 6px; font-size: 12.5px; user-select: all; }
 .connect .doc-bar { margin-top: 16px; align-items: center; }
-body.offline header > :not(h1):not(#live) { display: none; }
+body.offline .bar-top > :not(h1):not(#live):not(.spacer), body.offline .bar-nav { display: none; }
+body.offline .bar-top { padding-bottom: 8px; }
 .server-chip { color: var(--muted); }
-#branch { max-width: 140px; }
+#branch { max-width: 140px; font-weight: 400; }
 #board-state.error { color: var(--danger); cursor: help; }
 #board-state.busy { color: var(--modified); }
 .server-chip.other { color: var(--modified); border-color: var(--modified); }
 .map { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; }
-.mods { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 6px; align-self: start; position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow: auto; }
-.mods button { display: flex; width: 100%; border: 0; background: transparent; text-align: left; padding: 6px 8px; gap: 6px; }
+.mods { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 6px; align-self: start; position: sticky; top: calc(var(--head-h) + 12px); max-height: calc(100vh - var(--head-h) - 24px); overflow: auto; }
+.mods button { display: flex; width: 100%; border: 0; background: transparent; text-align: left; align-items: center; padding: 6px 8px; gap: 6px; }
+.mods button:hover { background: var(--panel-2); }
 .mods button.on { background: var(--accent-bg); color: var(--accent); }
-.mods .c { margin-left: auto; color: var(--muted); font-size: 11px; }
+.mods .c { margin-left: auto; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.mods .rest summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 8px; }
+/* Filters with the view's own action at the end, the explanation folded away below. */
+.panel-top { display: flex; gap: 8px 12px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 8px; }
+.panel-top .chips { margin: 0; flex: 1 1 300px; align-items: center; }
+.chips .div { width: 1px; height: 16px; background: var(--border); margin: 0 4px; }
+.help { font-size: 12px; color: var(--muted); line-height: 1.6; margin: 0 0 10px; }
+.help summary { cursor: pointer; width: fit-content; }
+.help p { margin: 4px 0 0; max-width: 860px; }
+.blank-state { max-width: 460px; margin: 72px auto; text-align: center; color: var(--muted); line-height: 1.7; }
+.blank-state h2 { font-size: 16px; color: var(--text); margin: 0 0 6px; }
+.blank-state .doc-bar { justify-content: center; margin-top: 14px; }
+.feat-sec { font-weight: 600; margin: 20px 0 6px; }
+.mod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; margin: 8px 0; }
+.mod-grid > div { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; overflow-wrap: anywhere; }
+.mod-grid .fid { display: block; }
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
 .layer-tabs { margin-bottom: 12px; }
 .row { border-bottom: 1px solid var(--border); padding: 8px 2px; }
@@ -235,7 +281,7 @@ pre.ts { background: var(--panel); border: 1px solid var(--border); border-radiu
 .fresh.missing { background: var(--danger); color: var(--panel); }
 .mods .c.warn { color: var(--modified); }
 .ix-file { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 12px; align-items: start; }
-.ix-fns { position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow: auto; }
+.ix-fns { position: sticky; top: calc(var(--head-h) + 12px); max-height: calc(100vh - var(--head-h) - 24px); overflow: auto; }
 .ix-fn { padding: 5px 6px; border-radius: 6px; cursor: pointer; font-size: 12px; }
 .ix-fn:hover, .ix-fn.on { background: var(--accent-bg); }
 .ix-fn .d { color: var(--muted); font-size: 11.5px; margin-top: 1px; }
@@ -299,6 +345,8 @@ pre.ts { background: var(--panel); border: 1px solid var(--border); border-radiu
 .warn { color: var(--warn); font-size: 12px; margin-top: 4px; }
 .row.req .head { align-items: center; }
 @media (max-width: 760px) {
+  .bar-top { flex-wrap: wrap; }
+  .bar-top #search { order: 9; flex: 1 1 100%; }
   .map { grid-template-columns: 1fr; }
   .mods { position: static; max-height: none; display: flex; overflow-x: auto; gap: 2px; }
   .mods button { width: auto; flex-shrink: 0; white-space: nowrap; }
@@ -318,21 +366,28 @@ pre.ts { background: var(--panel); border: 1px solid var(--border); border-radiu
 </head>
 <body>
 <header>
-  <h1>VibeDoc</h1>
-  <select id="project" class="project-select" title="切换项目"></select>
-  <select id="branch" class="project-select" title="看板显示和修改的分支" hidden></select>
-  <span id="board-state" class="live"></span>
-  <button id="add-project" class="small" title="增加项目">＋ 项目</button>
-  <div class="tabs"><button data-view="board" class="on">规则看板</button><button data-view="map">代码地图</button><button data-view="graph">关系图</button><button data-view="features">功能文档</button><button data-view="issues">问题与改进</button><button data-view="knowledge">项目知识</button><button data-view="browse">文档浏览</button><button data-view="manage">项目管理</button></div>
-  <select id="module"><option value="">全部模块</option></select>
-  <input id="search" type="search" placeholder="搜索" style="width:200px">
-  <span class="spacer"></span>
-  <span id="live" class="live">连接中…</span>
-  <button id="server" class="small server-chip" hidden></button>
-  <button id="new-rule" class="primary">新建规则</button>
-  <button id="stop" title="停止后台服务；下次从 VibeDoc App 或命令行再启动">停止服务</button>
+  <div class="bar-top">
+    <h1>VibeDoc</h1>
+    <select id="project" class="project-select" title="切换项目" aria-label="项目"></select>
+    <select id="branch" class="project-select" title="看板显示和修改的分支" aria-label="分支" hidden></select>
+    <span id="board-state" class="live"></span>
+    <span class="spacer"></span>
+    <span id="live" class="live">连接中…</span>
+    <button id="server" class="small server-chip" hidden></button>
+    <input id="search" type="search" placeholder="搜索" aria-label="搜索">
+    <button id="new-rule" class="primary">新建规则</button>
+    <button id="more" popovertarget="more-menu" title="更多" aria-label="更多">⋯</button>
+    <div id="more-menu" popover>
+      <button id="add-project">＋ 增加项目</button>
+      <button id="stop" title="停止后台服务；下次从 VibeDoc App 或命令行再启动">停止服务</button>
+    </div>
+  </div>
+  <div class="bar-nav">
+    <nav class="tabs" aria-label="页面"><button data-view="features">功能文档</button><button data-view="issues">问题与改进</button><button data-view="board">规则看板</button><button data-view="manage">项目管理</button><button data-view="map" class="sep">代码地图</button><button data-view="graph">关系图</button><button data-view="browse">文档浏览</button><button data-view="knowledge">项目知识</button></nav>
+    <select id="module" aria-label="模块"><option value="">全部模块</option></select>
+  </div>
 </header>
-<main id="main"></main>
+<main id="main"><div class="blank-state">加载中…</div></main>
 <script>
 let TOKEN = "__BOARD_TOKEN__";
 // Hosted copy (a website such as https://vibedoc.hconet.com serves this file and the token placeholder stays unfilled):
@@ -365,7 +420,7 @@ const savedMode = (() => { try { return localStorage.getItem("shapeMode"); } cat
 const saved = (k, fallback) => { try { return localStorage.getItem(k) ?? fallback; } catch { return fallback; } };
 const remember = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const state = {
-  shapeMode: savedMode === "ts" ? "ts" : "table", view: "board", module: "", layer: "", search: "", mapLayer: "api", open: new Set(), highlight: null, code: null, rules: [],
+  shapeMode: savedMode === "ts" ? "ts" : "table", view: saved("view", "features"), module: "", layer: "", search: "", mapLayer: "api", open: new Set(), highlight: null, code: null, rules: [],
   // Code map: the selected group per tab; each layer is grouped its own way (see GROUPS).
   mapGroup: {},
   features: { modules: [], items: [] },
@@ -391,7 +446,7 @@ const h = (tag, attrs = {}, ...kids) => {
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? "" : v);
   }
-  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
   return el;
 };
 const toast = (msg) => {
@@ -410,7 +465,7 @@ async function api(method, path, data) {
 }
 const firstPara = (s) => (s || "").split(/\n\s*\n/)[0].replace(/\n/g, " ");
 const matches = (...texts) => !state.search || texts.some((t) => (t || "").toLowerCase().includes(state.search.toLowerCase()));
-const modTitle = (id) => state.code?.modules.find((m) => m.id === id)?.title || id;
+const modTitle = (id) => (state.code?.modules.find((m) => m.id === id) || CONFIG.modules?.find((m) => m.id === id))?.title || id;
 
 // ---------- data ----------
 async function loadRules() {
@@ -564,7 +619,16 @@ function dropZone(el, status) {
     try { await api("POST", `/api/rules/${id}/status`, { status }); } catch (err) { toast(err.message); }
   });
 }
+const help = (text) => h("details", { class: "help" }, h("summary", {}, "说明"), h("p", {}, text));
+// A side list's modules: those without entries are folded away, unless one of them is selected.
+const foldEmpty = (ids, has, selected, button) => {
+  const none = ids.filter((id) => !has(id));
+  return [ids.filter(has).map(button), none.length ? h("details", { class: "rest", open: none.includes(selected) || none.length === ids.length }, h("summary", {}, `没有条目的模块 ${none.length}`), none.map(button)) : null];
+};
 function renderBoard() {
+  if (!state.rules.length) return [h("div", { class: "blank-state" }, h("h2", {}, "还没有规则"),
+    h("div", {}, `规则是你对某个模块的硬性要求，保存在 ${CONFIG.rulesDir}/<模块>.md。只有你能改原文，AI 只更新状态。`),
+    h("div", { class: "doc-bar" }, h("button", { class: "primary", onclick: () => newRule() }, "新建规则"), newModuleButton()))];
   const items = state.rules.filter((r) => (!state.module || r.module === state.module) && (!state.layer || r.layer === state.layer) && matches(r.title, r.body, r.id));
   const chips = h("div", { class: "chips" },
     [["", "全部层"], ...Object.entries(LAYERS)].map(([k, v]) => h("button", { class: `chip ${state.layer === k ? "on" : ""}`, onclick: () => { state.layer = k; render(); } }, v)),
@@ -867,13 +931,14 @@ function renderFeatures() {
   const chips = h("div", { class: "chips" },
     h("button", { class: `chip ${state.feat.status ? "" : "on"}`, onclick: () => { state.feat.status = ""; render(); } }, "按模块阅读"),
     FEATURE_STATUS.filter(([s]) => count(s)).map(([s, name]) => h("button", { class: `chip ${state.feat.status === s ? "on" : ""}`, onclick: () => { state.feat.status = s; render(); } }, `${name} ${count(s)}`)));
-  const side = h("div", { class: "mods" }, h("div", { class: "grp-h" }, "模块"), ids.map((id) => {
+  const side = h("div", { class: "mods" }, h("div", { class: "grp-h" }, "模块"), foldEmpty(ids, (id) => modules.some((m) => m.module === id), state.feat.module, (id) => {
     const n = items.filter((f) => f.module === id).length;
     const pending = items.filter((f) => f.module === id && ["new", "modified", "confirm"].includes(f.effective)).length;
     return h("button", { class: `${id === state.feat.module && !state.feat.status ? "on" : ""} ${n ? "" : "dim"}`, title: n ? "" : "还没有功能文档", onclick: () => { state.feat.module = id; state.feat.status = ""; remember(`featModule:${PROJECT}`, id); render(); window.scrollTo(0, 0); } },
-      h("span", {}, modTitle(id)), pending ? h("span", { class: "rulecount" }, pending) : null, h("span", { class: "c" }, n || ""));
+      h("span", {}, modTitle(id)), pending ? h("span", { class: "rulecount", title: "新提出、已修改或待你确认" }, pending) : null, h("span", { class: "c" }, n || ""));
   }), h("div", { style: "padding:6px 8px" }, newModuleButton((id) => { state.feat.module = id; state.feat.status = ""; })));
   let body;
+  let action = null;
   if (state.feat.status || (state.search && !editing)) {
     // A status (or a search) across all modules: what is live, persisted, in progress or waiting.
     const list = visible.filter((f) => !state.feat.status || f.effective === state.feat.status);
@@ -898,22 +963,21 @@ function renderFeatures() {
         const f = own[k++];
         return h("h4", { class: "doc-h3", id: f ? `feat-${f.id}` : null }, mdInline(title), f ? statusPill(f) : null);
       };
+      action = h("button", { onclick: () => startEditing(id, doc) }, doc ? "编辑文档" : "开始写这个模块");
       body = [
-        h("div", { class: "doc-bar" },
-          h("button", { class: "primary", onclick: () => startEditing(id, doc) }, doc ? "编辑文档" : "开始写这个模块"),
-          editing ? h("span", { class: "err", style: "margin:0" }, `「${modTitle(editing.module)}」还有未保存的编辑`) : null),
+        editing ? h("div", { class: "err", style: "margin:0 0 8px" }, `「${modTitle(editing.module)}」还有未保存的编辑`) : null,
         doc ? h("div", { class: "doc", ondblclick: () => startEditing(id, doc) }, mdBlocks(doc.text, heading3))
           : h("div", { class: "empty" }, `还没有 ${CONFIG.featuresDir}/${id}.md。点「开始写这个模块」，或让 AI 生成这个模块的功能文档。`),
       ];
     }
   }
-  const info = h("div", { class: "empty", style: "padding:0 0 8px" }, "只写功能和架构，不写代码细节。AI 维护正文并标注状态（已持久化＝合入开发主分支，已上线＝正式发布）；你可以直接编辑整篇文档（双击正文也可进入编辑），改过的功能会标为「已修改」，等你让 AI 同步。点状态可搁置、确认计划或复制同步指令。");
+  const info = help("只写功能和架构，不写代码细节。AI 维护正文并标注状态（已持久化＝合入开发主分支，已上线＝正式发布）；你可以直接编辑整篇文档（双击正文也可进入编辑），改过的功能会标为「已修改」，等你让 AI 同步。点状态可搁置、确认计划或复制同步指令。");
   if (state.feat.jump) {
     const target = state.feat.jump;
     state.feat.jump = null;
     setTimeout(() => document.getElementById(`feat-${target}`)?.scrollIntoView({ block: "center" }), 0);
   }
-  return [h("div", { class: "map" }, side, h("div", { class: "panel" }, chips, info, body))];
+  return [h("div", { class: "map" }, side, h("div", { class: "panel" }, h("div", { class: "panel-top" }, chips, action), info, body))];
 }
 function newFeature() {
   const mods = state.code?.modules || [];
@@ -985,6 +1049,10 @@ function issuePill(i) {
   };
   return h("button", { class: `st pop-chip ${i.effective}`, title: "状态与操作", onclick: open }, ISTATUS[i.effective] || i.effective);
 }
+// Reviews start an issue with 「严重程度：高。」: shown as a tag, and the serious ones first.
+const SEVERITY = /^严重程度[：:]\s*(高|中|低)[。.，,；;\s]*/;
+const severity = (i) => i.body.trim().match(SEVERITY)?.[1] || "";
+const rank = (i) => ({ 高: 0, 中: 1, 低: 3 })[severity(i)] ?? 2;
 function renderIssues() {
   const all = state.issues;
   const f = state.iss;
@@ -995,31 +1063,37 @@ function renderIssues() {
   const mods = [...new Set([...all.map((i) => i.module), ...(state.code?.modules || []).map((m) => m.id)])];
   const side = h("div", { class: "mods" }, h("div", { class: "grp-h" }, "模块"),
     h("button", { class: f.module ? "" : "on", onclick: () => { f.module = ""; render(); } }, h("span", {}, "全部模块"), h("span", { class: "c" }, all.filter(inStatus).length || "")),
-    mods.map((id) => {
+    foldEmpty(mods, (id) => all.some((i) => i.module === id && inStatus(i)), f.module, (id) => {
       const n = all.filter((i) => i.module === id && inStatus(i)).length;
-      const waiting = all.filter((i) => i.module === id && ["new", "modified"].includes(i.effective)).length;
+      const waiting = all.filter((i) => i.module === id && i.effective === "confirm").length;
       return h("button", { class: `${f.module === id ? "on" : ""} ${n ? "" : "dim"}`, onclick: () => { f.module = id; render(); window.scrollTo(0, 0); } },
-        h("span", {}, modTitle(id)), waiting ? h("span", { class: "rulecount", title: "新提出或已修改" }, waiting) : null, h("span", { class: "c" }, n || ""));
+        h("span", {}, modTitle(id)), waiting ? h("span", { class: "rulecount", title: "待你确认" }, waiting) : null, h("span", { class: "c" }, n || ""));
     }));
   const chip = (on, label, onclick) => h("button", { class: `chip ${on ? "on" : ""}`, onclick }, label);
   const base = all.filter(ofModule);
-  const types = h("div", { class: "chips" },
+  const types = [
     chip(!f.type, `全部 ${base.filter(inStatus).length}`, () => { f.type = ""; render(); }),
-    Object.entries(ISSUE_TYPE).map(([k, name]) => chip(f.type === k, `${name} ${base.filter((i) => typeKey(i) === k && inStatus(i)).length}`, () => { f.type = k; render(); })));
-  const statuses = h("div", { class: "chips" }, ISSUE_FILTERS.map(([k, name, list]) => chip(f.status === k, `${name} ${base.filter((i) => ofType(i) && (!list || list.includes(i.effective))).length}`, () => { f.status = k; render(); })));
+    Object.entries(ISSUE_TYPE).map(([k, name]) => chip(f.type === k, `${name} ${base.filter((i) => typeKey(i) === k && inStatus(i)).length}`, () => { f.type = k; render(); }))];
+  const statuses = ISSUE_FILTERS.map(([k, name, list]) => chip(f.status === k, `${name} ${base.filter((i) => ofType(i) && (!list || list.includes(i.effective))).length}`, () => { f.status = k; render(); }));
   const order = (i) => ISSUE_STATUS.findIndex(([s]) => s === i.effective);
-  const list = base.filter((i) => ofType(i) && inStatus(i) && matches(i.title, i.body, i.id)).sort((a, b) => order(a) - order(b) || (typeKey(a) === "bug" ? 0 : 1) - (typeKey(b) === "bug" ? 0 : 1));
-  const rows = list.map((i) => h("div", { class: "row issue" },
-    h("div", { class: "head" }, issuePill(i),
+  const list = base.filter((i) => ofType(i) && inStatus(i) && matches(i.title, i.body, i.id)).sort((a, b) => order(a) - order(b) || rank(a) - rank(b) || (typeKey(a) === "bug" ? 0 : 1) - (typeKey(b) === "bug" ? 0 : 1));
+  const rows = list.map((i) => {
+    const key = `issue:${i.id}`;
+    const isOpen = state.open.has(key);
+    const toggle = i.body.trim() ? () => { isOpen ? state.open.delete(key) : state.open.add(key); render(); } : null;
+    return h("div", { class: "row issue" },
+    h("div", { class: "head", onclick: toggle }, issuePill(i),
       h("span", { class: `tag ${typeKey(i)}` }, i.section || "未分组"),
-      h("span", { class: "name" }, i.title),
+      severity(i) ? h("span", { class: `tag sev-${severity(i)}`, title: "严重程度" }, severity(i)) : null,
+      h("button", { class: "name", "aria-expanded": toggle ? String(isOpen) : null }, i.title),
       h("span", { class: "tag mono" }, i.id),
       f.module ? null : h("span", { class: "tag" }, modTitle(i.module)),
       i.effective === "moved" && i.note ? h("span", { class: "tag" }, i.note) : null),
-    i.body.trim() ? h("div", { class: "detail doc" }, mdBlocks(i.body)) : null));
-  const info = h("div", { class: "empty", style: "padding:0 0 8px" },
-    `缺陷记哪里坏了，改进记能做得更好但不算新功能的地方，存在 ${CONFIG.issuesDir || "doc/issues"}/<模块>.md。AI 发现问题时会记在这里；要修时点状态复制处理指令发给 AI。会改变用户可见行为的改进确认要做后转成功能条目。`);
-  return [h("div", { class: "map" }, side, h("div", { class: "panel" }, types, statuses, info,
+    !toggle ? null : isOpen ? h("div", { class: "detail doc" }, mdBlocks(i.body))
+      : h("div", { class: "brief", onclick: toggle }, mdInline(firstPara(i.body).replace(SEVERITY, ""))));
+  });
+  const info = help(`缺陷记哪里坏了，改进记能做得更好但不算新功能的地方，存在 ${CONFIG.issuesDir || "doc/issues"}/<模块>.md。AI 发现问题时会记在这里；要修时点状态复制处理指令发给 AI。会改变用户可见行为的改进确认要做后转成功能条目。`);
+  return [h("div", { class: "map" }, side, h("div", { class: "panel" }, h("div", { class: "panel-top" }, h("div", { class: "chips" }, statuses, h("span", { class: "div" }), types)), info,
     rows.length ? rows : h("div", { class: "empty" }, all.length ? "没有符合条件的条目。" : "还没有记录问题或改进。点右上角「记问题」，或让 AI 在发现问题时用 vibedoc issues add 记下来。")))];
 }
 // New item, or editing `item` (title and text; its module and type stay).
@@ -1413,6 +1487,8 @@ function openAddProject(prefill = "") {
   setTimeout(() => path.focus(), 30);
 }
 document.getElementById("add-project").addEventListener("click", () => openAddProject());
+document.getElementById("more-menu").addEventListener("click", (e) => e.currentTarget.hidePopover?.());
+new ResizeObserver(([e]) => document.documentElement.style.setProperty("--head-h", `${Math.ceil(e.target.offsetHeight)}px`)).observe(document.querySelector("header"));
 // Inside VibeDoc.app the server stops when the app quits, so there is no separate stop button.
 const IN_APP = navigator.userAgent.includes("VibeDocApp/");
 if (IN_APP) document.getElementById("stop").style.display = "none";
@@ -1737,9 +1813,9 @@ function renderManage() {
       h("div", { class: "empty" }, "仓库：", h("code", { class: "mono" }, CONFIG.root), "　配置：", h("code", { class: "mono" }, "vibedoc.config.json")),
       h("div", { class: "feat-sec" }, `模块（${(CONFIG.modules || []).length}）`),
       h("div", { class: "empty" }, CONFIG.modulesFile ? ["来自 ", h("code", { class: "mono" }, CONFIG.modulesFile)] : "来自 vibedoc.config.json 的 modules"),
-      ...(CONFIG.modules || []).map(({ id, title, metadata }) => {
+      h("div", { class: "mod-grid" }, (CONFIG.modules || []).filter((x) => !x.metadata).map(({ id, title }) => h("div", {}, title, h("span", { class: "fid mono" }, id)))),
+      ...(CONFIG.modules || []).filter((x) => x.metadata).map(({ id, title, metadata }) => {
         const label = title + "（" + id + "）";
-        if (!metadata) return h("div", {}, label + " · 未配置元信息来源");
         const info = metadata.manifest;
         const deps = info?.requires;
         const names = required => deps?.filter(d => d.required === required).map(d => d.id).join("、");
@@ -2668,7 +2744,20 @@ function renderKnowledge() {
 }
 
 function render() {
-  document.querySelectorAll(".tabs button[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === state.view));
+  // What waits for the user's decision, shown on the tab it is decided in.
+  const waiting = {
+    features: state.features.items.filter((f) => f.effective === "confirm").length,
+    issues: state.issues.filter((i) => i.effective === "confirm").length,
+    board: state.rules.filter((r) => r.effective === "confirm").length,
+    manage: state.docs?.questions.filter((q) => !q.answers.length).length,
+  };
+  document.querySelectorAll("header .tabs button[data-view]").forEach((b) => {
+    const on = b.dataset.view === state.view;
+    b.classList.toggle("on", on);
+    on ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+    b.querySelector(".rulecount")?.remove();
+    if (waiting[b.dataset.view]) b.append(h("span", { class: "rulecount", title: b.dataset.view === "manage" ? "等你回答的问题" : "待你确认" }, waiting[b.dataset.view]));
+  });
   document.getElementById("module").style.display = state.view === "board" ? "" : "none";
   const main = document.getElementById("main");
   const y = window.scrollY;
@@ -2677,9 +2766,10 @@ function render() {
   document.getElementById("search").hidden = state.view === "knowledge";
   newBtn.textContent = state.view === "features" ? "提新功能" : state.view === "issues" ? "记问题" : state.view === "map" && state.mapLayer === "database" ? "新建表" : "新建规则";
   if (!PROJECT) {
-    main.replaceChildren(h("div", { class: "empty", style: "padding:40px;text-align:center;font-size:14px" }, "还没有项目。点顶栏「＋ 项目」选一个文件夹（可以就地初始化并预选标准模块），或在仓库里运行 vibedoc init。"));
+    main.replaceChildren(h("div", { class: "empty", style: "padding:40px;text-align:center;font-size:14px" }, "还没有项目。点右上角「⋯」里的「增加项目」选一个文件夹（可以就地初始化并预选标准模块），或在仓库里运行 vibedoc init。"));
     return;
   }
+  if (state.loading) { main.replaceChildren(h("div", { class: "blank-state", role: "status" }, "加载中…")); return; }
   main.replaceChildren(...(state.view === "knowledge" ? renderKnowledge() : state.view === "board" ? renderBoard() : state.view === "graph" ? renderGraph() : state.view === "features" ? renderFeatures() : state.view === "issues" ? renderIssues() : state.view === "manage" ? renderManage() : state.view === "browse" ? renderBrowse() : state.view.startsWith("plugin:") ? renderPlugin(state.view.slice(7)) : renderMap()));
   window.scrollTo(0, y);
 }
@@ -2687,7 +2777,7 @@ function render() {
 document.querySelector("header .tabs").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-view]");
   if (!b) return;
-  state.view = b.dataset.view; state.highlight = null; render(); window.scrollTo(0, 0);
+  state.view = b.dataset.view; remember("view", state.view); state.highlight = null; render(); window.scrollTo(0, 0);
 });
 document.getElementById("module").addEventListener("change", (e) => { state.module = e.target.value; render(); });
 let searchTimer;
@@ -2765,7 +2855,7 @@ function applyPlugins() {
     pluginScripts.add(key);
     document.head.append(h("script", { src: P(`/plugins/${p.name}/client.js`), "data-project": PROJECT }));
   }
-  if (state.view.startsWith("plugin:") && !(CONFIG.plugins || []).some((p) => `plugin:${p.name}` === state.view)) state.view = "board";
+  if (state.view.startsWith("plugin:") && !(CONFIG.plugins || []).some((p) => `plugin:${p.name}` === state.view)) state.view = "features";
 }
 
 let events = null;
@@ -2809,9 +2899,10 @@ function applyProject() {
   document.title = PROJECT ? `VibeDoc · ${CONFIG.name}` : "VibeDoc";
   for (const v of ["map", "graph"]) document.querySelector(`.tabs button[data-view="${v}"]`).style.display = CONFIG.codemap ? "" : "none";
   document.querySelector('.tabs button[data-view="browse"]').style.display = CONFIG.index ? "" : "none";
-  if (!CONFIG.codemap && (state.view === "map" || state.view === "graph")) state.view = "board";
-  if (!CONFIG.index && state.view === "browse") state.view = "board";
+  if (!CONFIG.codemap && (state.view === "map" || state.view === "graph")) state.view = "features";
+  if (!CONFIG.index && state.view === "browse") state.view = "features";
   applyPlugins();
+  if (!document.querySelector(`header .tabs button[data-view="${CSS.escape(state.view)}"]`)) state.view = "features";
   const sel = document.getElementById("project");
   sel.replaceChildren(...PROJECTS.map((p) => h("option", { value: p.id }, p.name)));
   sel.value = PROJECT;
@@ -2874,7 +2965,14 @@ async function selectProject(id) {
   closePopover();
   applyProject();
   // With no projects yet there is nothing to load; the empty-state page explains how to add one.
-  if (id) await Promise.all([loadAll(), loadBoard()]);
+  // Tabs opened meanwhile say so, instead of looking like an empty project.
+  if (id) {
+    const load = (state.loading = {});
+    render();
+    // One source failing (a code map that cannot be built, say) must not leave the rest unshown and unconnected.
+    try { await Promise.all([loadAll(), loadBoard()]); } catch (e) { toast(`部分数据加载失败：${e.message}`); } finally { if (state.loading === load) state.loading = null; }
+    if (PROJECT !== id) return;
+  }
   // Fetch the branch now rather than at the next minute; a moved checkout reloads the data through the file events.
   if (id) api("POST", "/api/board/refresh").then(paintBoard).catch(() => {});
   render();

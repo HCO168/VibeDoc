@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { allocateNumbers } from "./ids.ts";
+import { allocateNumbers, withDocumentLock } from "./ids.ts";
 
 export const LAYERS = ["frontend", "api", "backend", "database"] as const;
 export type Layer = (typeof LAYERS)[number];
@@ -277,9 +277,11 @@ export class RuleStore {
   private numberOf(id: string | null | undefined): number {
     return Number(id?.match(new RegExp(`-${this.kind.idPart}(\\d+)$`))?.[1] ?? 0);
   }
+  private moduleOf(id: string): string {
+    return id.replace(new RegExp(`-${this.kind.idPart}\\d+$`), "");
+  }
   find(id: string): RuleItem {
-    const module = id.replace(new RegExp(`-${this.kind.idPart}\\d+$`), "");
-    const item = this.parse(module).find((r) => r.id === id);
+    const item = this.parse(this.moduleOf(id)).find((r) => r.id === id);
     if (!item) throw new Error(`没有编号为 ${id} 的${this.kind.tag === "rule" ? "规则" : "条目"}`);
     return item;
   }
@@ -301,125 +303,158 @@ export class RuleStore {
     return [...seen].filter(([, n]) => n > 1).map(([id]) => id);
   }
 
+  // Every read-change-write of a document goes through here; nested calls share the lock already held.
+  private held = new Set<string>();
+  private locked<T>(module: string, fn: () => T): T {
+    if (this.held.has(module)) return fn();
+    return withDocumentLock(this.root, this.file(module), () => {
+      this.held.add(module);
+      try { return fn(); } finally { this.held.delete(module); }
+    });
+  }
+
   // Give unnumbered items an id and bring every badge in line with its state. Returns true if the file changed.
   refresh(module: string): boolean {
-    const text = this.read(module);
-    if (!text) return false;
-    const items = this.parse(module, text);
-    // Number in document order (writeManaged visits items bottom-up).
-    const fresh = items.filter((r) => !r.meta);
-    const numbers = this.allocate(module, text, fresh.length);
-    const ids = new Map(fresh.map((r, i) => [r.headingLine, numbers[i]]));
-    const out = writeManaged(text, module, this.kind, (item, meta) => meta ?? { id: ids.get(item.headingLine)!, status: "new", h: null, target: null, date: today(), impl: [], note: null });
-    if (out === text) return false;
-    writeFileSync(this.file(module), out);
-    return true;
+    const current = this.read(module);
+    // Usually there is nothing to do, and then no lock is taken.
+    if (!current || (this.parse(module, current).every((r) => r.meta) && this.numbered(module, current, new Map()) === current)) return false;
+    return this.locked(module, () => {
+      let reserved: string[] = [];
+      for (;;) {
+        const text = this.read(module);
+        const items = this.parse(module, text);
+        const taken = new Set(items.map((r) => r.id));
+        reserved = reserved.filter((id) => !taken.has(id));
+        // Number in document order (writeManaged visits items bottom-up).
+        const fresh = items.filter((r) => !r.meta);
+        if (fresh.length > reserved.length) reserved.push(...this.allocate(module, text, fresh.length - reserved.length));
+        const out = this.numbered(module, text, new Map(fresh.map((r, i) => [r.headingLine, reserved[i]])));
+        if (out === text) return false;
+        // An editor does not take the lock and allocating may wait: start over rather than write back old text.
+        if (this.read(module) !== text) continue;
+        writeFileSync(this.file(module), out);
+        return true;
+      }
+    });
+  }
+  private numbered(module: string, text: string, ids: Map<number, string>): string {
+    return writeManaged(text, module, this.kind, (item, meta) => meta ?? { id: ids.get(item.headingLine)!, status: "new", h: null, target: null, date: today(), impl: [], note: null });
   }
 
   // State change through managed lines only (AI and board status buttons).
   setStatus(id: string, status: string, extra: { impl?: string[]; note?: string | null } = {}): RuleItem {
-    if (!this.kind.statuses.includes(status)) throw new Error(`未知状态：${status}`);
-    const item = this.find(id);
-    const text = this.read(item.module);
-    const out = writeManaged(text, item.module, this.kind, (it, meta) => {
-      if (it.id !== id || !meta) return meta;
-      const keepHash = status === "new" || status === "parked";
-      return {
-        ...meta,
-        status,
-        h: keepHash ? meta.h : it.hash,
-        date: today(),
-        impl: extra.impl ?? meta.impl,
-        note: extra.note === undefined ? meta.note : extra.note,
-      };
+    return this.locked(this.moduleOf(id), () => {
+      if (!this.kind.statuses.includes(status)) throw new Error(`未知状态：${status}`);
+      const item = this.find(id);
+      const text = this.read(item.module);
+      const out = writeManaged(text, item.module, this.kind, (it, meta) => {
+        if (it.id !== id || !meta) return meta;
+        const keepHash = status === "new" || status === "parked";
+        return {
+          ...meta,
+          status,
+          h: keepHash ? meta.h : it.hash,
+          date: today(),
+          impl: extra.impl ?? meta.impl,
+          note: extra.note === undefined ? meta.note : extra.note,
+        };
+      });
+      writeFileSync(this.file(item.module), out);
+      return this.find(id);
     });
-    writeFileSync(this.file(item.module), out);
-    return this.find(id);
   }
 
   // Human edits from the board: these may change user text. `section` is a layer for rules
   // and a free `##` heading for features (created at the end when missing).
   add(module: string, section: string, title: string, body: string, target: string | null): RuleItem {
-    const cleanTitle = title.replace(/\s+/g, " ").trim();
-    if (!cleanTitle) throw new Error("标题不能为空");
-    const heading = this.kind.layered ? LAYER_NAMES[section as Layer] : section.replace(/\s+/g, " ").trim();
-    if (!heading) throw new Error("分组不能为空");
-    const sameSection = (name: string) => (this.kind.layered ? layerOf(name) === section : name === heading);
-    let text = this.read(module);
-    if (!text) {
-      mkdirSync(this.dir, { recursive: true });
-      const name = this.titles.get(module);
-      const head = `# ${name ? `${name}（${module}）` : module}\n\n${this.kind.intro ? `${this.kind.intro}\n\n` : ""}`;
-      text = head + (this.kind.layered ? LAYERS.map((l) => `## ${LAYER_NAMES[l]}\n`).join("\n") : "");
-    }
-    const lines = text.split("\n");
-    let sectionStart = lines.findIndex((l) => {
-      const m = /^##\s+(.+?)\s*$/.exec(l);
-      return !!m && sameSection(m[1]);
+    return this.locked(module, () => {
+      const cleanTitle = title.replace(/\s+/g, " ").trim();
+      if (!cleanTitle) throw new Error("标题不能为空");
+      const heading = this.kind.layered ? LAYER_NAMES[section as Layer] : section.replace(/\s+/g, " ").trim();
+      if (!heading) throw new Error("分组不能为空");
+      const sameSection = (name: string) => (this.kind.layered ? layerOf(name) === section : name === heading);
+      let text = this.read(module);
+      if (!text) {
+        mkdirSync(this.dir, { recursive: true });
+        const name = this.titles.get(module);
+        const head = `# ${name ? `${name}（${module}）` : module}\n\n${this.kind.intro ? `${this.kind.intro}\n\n` : ""}`;
+        text = head + (this.kind.layered ? LAYERS.map((l) => `## ${LAYER_NAMES[l]}\n`).join("\n") : "");
+      }
+      const lines = text.split("\n");
+      let sectionStart = lines.findIndex((l) => {
+        const m = /^##\s+(.+?)\s*$/.exec(l);
+        return !!m && sameSection(m[1]);
+      });
+      if (sectionStart < 0) {
+        while (lines.length && lines[lines.length - 1].trim() === "") lines.pop();
+        lines.push("", `## ${heading}`, "");
+        sectionStart = lines.length - 2;
+      }
+      let insertAt = lines.findIndex((l, i) => i > sectionStart && /^#{1,2}\s/.test(l));
+      if (insertAt < 0) insertAt = lines.length;
+      while (insertAt > sectionStart + 1 && lines[insertAt - 1].trim() === "") insertAt--;
+      const [id] = this.allocate(module, text, 1);
+      const meta: Meta = { id, status: "new", h: null, target, date: today(), impl: [], note: null };
+      const block = ["", `### ${cleanTitle}`, metaLine(meta, this.kind), badgeLine(meta, "new", this.kind), "", ...body.trim().split("\n"), ""];
+      lines.splice(insertAt, 0, ...block);
+      writeFileSync(this.file(module), lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/\n*$/, "\n"));
+      this.refresh(module);
+      return this.find(id);
     });
-    if (sectionStart < 0) {
-      while (lines.length && lines[lines.length - 1].trim() === "") lines.pop();
-      lines.push("", `## ${heading}`, "");
-      sectionStart = lines.length - 2;
-    }
-    let insertAt = lines.findIndex((l, i) => i > sectionStart && /^#{1,2}\s/.test(l));
-    if (insertAt < 0) insertAt = lines.length;
-    while (insertAt > sectionStart + 1 && lines[insertAt - 1].trim() === "") insertAt--;
-    const [id] = this.allocate(module, text, 1);
-    const meta: Meta = { id, status: "new", h: null, target, date: today(), impl: [], note: null };
-    const block = ["", `### ${cleanTitle}`, metaLine(meta, this.kind), badgeLine(meta, "new", this.kind), "", ...body.trim().split("\n"), ""];
-    lines.splice(insertAt, 0, ...block);
-    writeFileSync(this.file(module), lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/\n*$/, "\n"));
-    this.refresh(module);
-    return this.find(id);
   }
 
   // Whole-document edit from the board. The user's text replaces the file; an item keeps its id and
   // state when its title is unchanged, otherwise when it is at the same position among the changed
   // items of the same section (a rename). Anything else is a new item; missing items are removed.
   replaceText(module: string, text: string, version: string): RuleItem[] {
-    const current = this.read(module);
-    if (version !== versionOf(current)) throw Object.assign(new Error("文档在你编辑期间被改过（可能是 AI），请复制你的修改后刷新再编辑"), { status: 409 });
-    const clean = text.replace(/\r\n/g, "\n").split("\n").filter((l) => !isManaged(l, this.kind)).join("\n").replace(/\n*$/, "\n");
-    if (!clean.trim()) throw new Error("文档不能为空");
-    const old = this.parse(module, current).filter((o) => o.meta);
-    const next = this.parse(module, clean);
-    const metas = new Map<number, Meta>();
-    const used = new Set<RuleItem>();
-    for (const n of next) {
-      const o = old.find((x) => !used.has(x) && x.title === n.title);
-      if (o) { used.add(o); metas.set(n.headingLine, o.meta!); }
-    }
-    for (const section of new Set(next.map((n) => n.section))) {
-      const fresh = next.filter((n) => n.section === section && !metas.has(n.headingLine));
-      const left = old.filter((o) => o.section === section && !used.has(o));
-      fresh.forEach((n, i) => { if (left[i]) { used.add(left[i]); metas.set(n.headingLine, left[i].meta!); } });
-    }
-    const out = writeManaged(clean, module, this.kind, (item) => metas.get(item.headingLine) ?? null);
-    mkdirSync(this.dir, { recursive: true });
-    writeFileSync(this.file(module), out);
-    this.refresh(module);
-    return this.parse(module);
+    return this.locked(module, () => {
+      const current = this.read(module);
+      if (version !== versionOf(current)) throw Object.assign(new Error("文档在你编辑期间被改过（可能是 AI），请复制你的修改后刷新再编辑"), { status: 409 });
+      const clean = text.replace(/\r\n/g, "\n").split("\n").filter((l) => !isManaged(l, this.kind)).join("\n").replace(/\n*$/, "\n");
+      if (!clean.trim()) throw new Error("文档不能为空");
+      const old = this.parse(module, current).filter((o) => o.meta);
+      const next = this.parse(module, clean);
+      const metas = new Map<number, Meta>();
+      const used = new Set<RuleItem>();
+      for (const n of next) {
+        const o = old.find((x) => !used.has(x) && x.title === n.title);
+        if (o) { used.add(o); metas.set(n.headingLine, o.meta!); }
+      }
+      for (const section of new Set(next.map((n) => n.section))) {
+        const fresh = next.filter((n) => n.section === section && !metas.has(n.headingLine));
+        const left = old.filter((o) => o.section === section && !used.has(o));
+        fresh.forEach((n, i) => { if (left[i]) { used.add(left[i]); metas.set(n.headingLine, left[i].meta!); } });
+      }
+      const out = writeManaged(clean, module, this.kind, (item) => metas.get(item.headingLine) ?? null);
+      mkdirSync(this.dir, { recursive: true });
+      writeFileSync(this.file(module), out);
+      this.refresh(module);
+      return this.parse(module);
+    });
   }
 
   // Remove one item with its heading (board: table requests that were never taken up).
   remove(id: string): void {
-    const item = this.find(id);
-    const lines = this.read(item.module).split("\n");
-    lines.splice(item.headingLine, item.endLine - item.headingLine);
-    writeFileSync(this.file(item.module), lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/\n*$/, "\n"));
+    return this.locked(this.moduleOf(id), () => {
+      const item = this.find(id);
+      const lines = this.read(item.module).split("\n");
+      lines.splice(item.headingLine, item.endLine - item.headingLine);
+      writeFileSync(this.file(item.module), lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/\n*$/, "\n"));
+    });
   }
 
   edit(id: string, title: string, body: string): RuleItem {
-    const item = this.find(id);
-    const cleanTitle = title.replace(/\s+/g, " ").trim();
-    if (!cleanTitle) throw new Error("标题不能为空");
-    const lines = this.read(item.module).split("\n");
-    const managed = lines.slice(item.headingLine + 1, item.endLine).filter((l) => isManaged(l, this.kind));
-    const trailing = item.endLine < lines.length ? [""] : [];
-    lines.splice(item.headingLine, item.endLine - item.headingLine, `### ${cleanTitle}`, ...managed, "", ...body.trim().split("\n"), ...trailing);
-    writeFileSync(this.file(item.module), lines.join("\n").replace(/\n{3,}/g, "\n\n"));
-    this.refresh(item.module);
-    return this.find(id);
+    return this.locked(this.moduleOf(id), () => {
+      const item = this.find(id);
+      const cleanTitle = title.replace(/\s+/g, " ").trim();
+      if (!cleanTitle) throw new Error("标题不能为空");
+      const lines = this.read(item.module).split("\n");
+      const managed = lines.slice(item.headingLine + 1, item.endLine).filter((l) => isManaged(l, this.kind));
+      const trailing = item.endLine < lines.length ? [""] : [];
+      lines.splice(item.headingLine, item.endLine - item.headingLine, `### ${cleanTitle}`, ...managed, "", ...body.trim().split("\n"), ...trailing);
+      writeFileSync(this.file(item.module), lines.join("\n").replace(/\n{3,}/g, "\n\n"));
+      this.refresh(item.module);
+      return this.find(id);
+    });
   }
 }

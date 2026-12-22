@@ -37,8 +37,8 @@
 来源：2026-12-10 跨项目只读审查，行号以当时的 `dev` 为准，运行时后果未实测。
 
 ### 测试套件有 2 项在 dev 上失败
-<!-- issue:app-i6 status=new date=2026-12-21 -->
-> <!--issue-badge--> ⚪ **新提出** · `app-i6` · 2026-12-21
+<!-- issue:app-i6 status=done h=3c936e5351 date=2026-12-21 impl=rules%2Fstore.ts%3A%3Arefresh%2Crules%2Fids.ts%3A%3AwithDocumentLock -->
+> <!--issue-badge--> 🟢 **已解决** · `app-i6` · 2026-12-21
 
 dev（d93b787）上运行 node --test test/vibedoc.test.ts：「AI index: generation, freshness ledger and the completion gate」报「没有编号为 items-f2 的条目」，「server: document and code browser」断言不相等。未查明是编号分配还是测试顺序引起。2026-12-21 整理界面时发现，与界面改动无关。
 

@@ -10,6 +10,8 @@
 // Clones on other machines do not see this ledger; numbers from them only show up once fetched.
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 function git(cwd: string, args: string[]): string | null {
@@ -28,7 +30,7 @@ export function ledgerFile(root: string): string | null {
 
 const pause = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-// An exclusive lock file next to the ledger; a lock older than 30 s is left over from a killed process.
+// An exclusive lock file next to `file`; a lock older than 30 s is left over from a killed process.
 function withLock<T>(file: string, fn: () => T): T {
   const lock = `${file}.lock`;
   mkdirSync(dirname(file), { recursive: true });
@@ -42,7 +44,7 @@ function withLock<T>(file: string, fn: () => T): T {
       try {
         if (Date.now() - statSync(lock).mtimeMs > 30_000) rmSync(lock, { force: true });
       } catch {}
-      if (Date.now() > deadline) throw new Error(`编号账本被占用：${lock}（确认没有 vibedoc 进程在运行后可删除这个文件）`);
+      if (Date.now() > deadline) throw new Error(`文件被占用：${lock}（确认没有 vibedoc 进程在运行后可删除这个文件）`);
       pause(10 + Math.random() * 40);
     }
   }
@@ -51,6 +53,21 @@ function withLock<T>(file: string, fn: () => T): T {
   } finally {
     rmSync(lock, { force: true });
   }
+}
+
+const lockDirs = new Map<string, string>();
+/**
+ * Runs `fn` while no other VibeDoc process (the board server, a command in a terminal) changes the document `file`:
+ * they all read it, work out new managed lines and write it back, and would otherwise undo each other's change.
+ * Not reentrant. Always taken before the ledger's lock, never while holding it.
+ */
+export function withDocumentLock<T>(root: string, file: string, fn: () => T): T {
+  let dir = lockDirs.get(root);
+  if (!dir) {
+    const ledger = ledgerFile(root);
+    lockDirs.set(root, (dir = join(ledger ? dirname(ledger) : join(tmpdir(), "vibedoc"), "locks")));
+  }
+  return withLock(join(dir, createHash("sha1").update(file).digest("hex").slice(0, 16)), fn);
 }
 
 type Ledger = { version: 1; files: Record<string, number> };

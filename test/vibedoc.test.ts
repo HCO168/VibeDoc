@@ -1081,3 +1081,27 @@ test("混合项目在同一张图中保留前端函数和 Rust 函数", async ()
   assert.deepEqual(client.callers, ["frontend/src/ItemsPage.tsx::ItemsPage"]);
   assert.ok(map.functions.some((f: any) => f.language === "rust" && f.key.includes("list_items")));
 });
+
+test("two processes numbering the same new item agree on its id and keep text written meanwhile", async () => {
+  const repo = join(tmp, "race");
+  mkdirSync(repo, { recursive: true });
+  spawnSync("git", ["init", "-q", "-b", "dev"], { cwd: repo });
+  assert.equal(vibedoc(repo, "init", "--name", "Race").code, 0);
+  assert.equal(vibedoc(repo, "features", "add", "app", "--title", "起点").out.trim(), "app-f1");
+  const file = join(repo, "doc/features/app.md");
+  const ledger = join(repo, ".git/vibedoc/ids.json");
+  // Holding the ledger's lock keeps both runs waiting for a number, with the document already read.
+  writeFileSync(`${ledger}.lock`, "");
+  write(file, `${read(file)}\n### 手写功能\n正文。\n`);
+  const run = () => new Promise<number | null>((resolve) => {
+    spawn(process.execPath, [join(HOME, "vibedoc.ts"), "features", "refresh"], { cwd: repo, env, stdio: "ignore" }).on("exit", resolve);
+  });
+  const runs = [run(), run()];
+  await new Promise((r) => setTimeout(r, 1500));
+  write(file, `${read(file)}\n等待期间补的一段。\n`);
+  rmSync(`${ledger}.lock`);
+  assert.deepEqual(await Promise.all(runs), [0, 0]);
+  assert.deepEqual(read(file).match(/feature:app-f\d+/g), ["feature:app-f1", "feature:app-f2"]);
+  assert.match(read(file), /等待期间补的一段。/);
+  assert.equal(JSON.parse(read(ledger)).files["doc/features/app.md"], 2);
+});

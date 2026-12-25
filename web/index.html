@@ -380,7 +380,7 @@ pre.ts { background: var(--panel); border: 1px solid var(--border); border-radiu
     <div id="more-menu" popover>
       <button id="language" lang="en" hidden>English</button>
       <button id="add-project">＋ 增加项目</button>
-      <button id="stop" title="停止后台服务；下次从 VibeDoc App 或命令行再启动">停止服务</button>
+      <button id="stop" title="停止后台服务；下次用 vibedoc serve 启动">停止服务</button>
     </div>
   </div>
   <div class="bar-nav">
@@ -1504,9 +1504,6 @@ function openAddProject(prefill = "") {
 document.getElementById("add-project").addEventListener("click", () => openAddProject());
 document.getElementById("more-menu").addEventListener("click", (e) => e.currentTarget.hidePopover?.());
 new ResizeObserver(([e]) => document.documentElement.style.setProperty("--head-h", `${Math.ceil(e.target.offsetHeight)}px`)).observe(document.querySelector("header"));
-// Inside VibeDoc.app the server stops when the app quits, so there is no separate stop button.
-const IN_APP = navigator.userAgent.includes("VibeDocApp/");
-if (IN_APP) document.getElementById("stop").style.display = "none";
 
 // ---------- project documents (项目管理) ----------
 const MANAGE_SECTIONS = [
@@ -2806,7 +2803,7 @@ document.getElementById("new-rule").addEventListener("click", () => {
 document.getElementById("stop").addEventListener("click", async () => {
   if (!confirm(tr("停止 VibeDoc 服务？"))) return;
   try { await api("POST", "/api/shutdown", {}); } catch {}
-  document.getElementById("main").replaceChildren(h("div", { class: "empty", style: "padding:40px;text-align:center;font-size:14px" }, tr("服务已停止，可以关闭这个窗口。下次从 VibeDoc App 或 `vibedoc serve` 启动。")));
+  document.getElementById("main").replaceChildren(h("div", { class: "empty", style: "padding:40px;text-align:center;font-size:14px" }, tr("服务已停止，可以关闭这个窗口。下次用 `vibedoc serve` 启动。")));
   document.getElementById("live").textContent = tr("已停止");
   document.getElementById("live").className = "live";
 });
@@ -3078,7 +3075,7 @@ function renderConnect(problem, change = false) {
     const backSession = SESSION;
     document.getElementById("main").replaceChildren(h("div", { class: "connect" },
       h("h2", {}, tr("更换本机服务")),
-      h("p", {}, tr`现在连接的是 ${back}${SESSION?.mode === "only" ? tr("，它只为一个仓库启动，看不到其他项目") : ""}。在仓库里运行 `, cmd("vibedoc serve"), tr` 或打开 VibeDoc App 启动的服务在 ${DEFAULT_SERVER}，能看到所有登记的项目。`),
+      h("p", {}, tr`现在连接的是 ${back}${SESSION?.mode === "only" ? tr("，它只为一个仓库启动，看不到其他项目") : ""}。在仓库里运行 `, cmd("vibedoc serve"), tr` 启动的服务在 ${DEFAULT_SERVER}，能看到所有登记的项目。`),
       h("div", { class: "doc-bar" }, h("label", {}, tr("本机服务地址 "), server),
         h("button", { class: "primary small", onclick: retry }, tr("连接")),
         back !== DEFAULT_SERVER ? h("button", { class: "small", onclick: () => { server.value = DEFAULT_SERVER; retry(); } }, tr("改用默认地址")) : null,
@@ -3093,7 +3090,7 @@ function renderConnect(problem, change = false) {
     h("ol", {},
       h("li", {}, tr("安装 VibeDoc（需要 Node 23.6 或更新版本）："), cmd("git clone https://github.com/HCO168/VibeDoc.git"), tr("，再把其中的 "), cmd("bin/vibedoc"), tr(" 链接到 PATH。")),
       h("li", {}, tr("允许这个网站连接本机服务（只需一次，"), cmd("vibedoc web off"), tr(" 撤销）："), cmd(`vibedoc web on${own}`)),
-      h("li", {}, tr("启动服务：在仓库里运行 "), cmd("vibedoc serve"), tr("，或打开 VibeDoc App。")),
+      h("li", {}, tr("启动服务：在仓库里运行 "), cmd("vibedoc serve"), tr("。")),
       h("li", {}, tr("浏览器询问是否允许访问本地网络上的设备时，选择允许。Safari 可能拦截网页访问本机服务，建议用 Chrome 或 Edge。"))),
     h("div", { class: "doc-bar" }, h("label", {}, tr("本机服务地址 "), server), h("button", { class: "primary small", onclick: retry }, tr("连接"))),
     err));

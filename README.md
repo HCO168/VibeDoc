@@ -192,25 +192,9 @@ vibedoc workspace status engine
 
 只有明确运行 `vibedoc workspace start engine entry-fix` 才会创建任务分支和独立工作树，位置由 `git.worktrees` 决定，新项目为 `~/.vibedoc/worktrees/entry-fix/engine`。存在 `origin` 时先获取集成分支，获取失败就停止。原工作树及未提交改动保留。以上四条子命令均支持 `--json`。详见[工作区行为](doc/behavior/workspace.md)。
 
-### macOS App
-
-```bash
-~/Documents/GitHub/VibeDoc/mac/install.sh [某个仓库]
-```
-
-用 Swift 编译出原生的 `~/Applications/VibeDoc.app`（需要 Xcode 或 Command Line Tools），不依赖 Chrome 或其他浏览器；给了仓库就顺便登记它。之后从 Dock、启动台、Spotlight、Raycast 或 Alfred 打开：
-
-- 打开时如果没有看板服务就自己启动，已有 `vibedoc serve`（全部项目）在跑就直接连上；退出 App 时只停掉它自己启动的服务。
-- 原生窗口和菜单：「文件 → 新建窗口」（⌘N，打开当前项目）、「增加项目…」（⌘O，选文件夹，没有 VibeDoc 的就地初始化）、「显示 → 重新载入」（⌘R，服务停了会重新启动）、放大／缩小（⌘+／⌘−／⌘0）、全屏，编辑菜单支持拷贝粘贴和撤销；窗口位置会记住。
-- 页面里的确认框、文件上传用 macOS 原生对话框；指向其他网站的链接用默认浏览器打开。「帮助」菜单可在浏览器中打开看板、查看服务日志 `~/Library/Logs/vibedoc.log`。
-- App 只记录 VibeDoc 目录和 node 路径：`git pull` 更新 VibeDoc 后，退出并重新打开 App 即可；修改了 `mac/VibeDoc.swift`、移动了目录或更换了 node 时重新运行安装脚本。
-- 首次打开时 macOS 会询问是否允许 VibeDoc 访问项目所在文件夹（如「文稿」），点「允许」；服务继承 App 的权限。App 是 ad-hoc 签名，重装后会再问一次。
-
-不用 App 时，`vibedoc serve` 后在任意浏览器打开 http://127.0.0.1:4870 也一样。
-
 ### 语言
 
-项目里的命令输出、规则和文档跟随该项目的 `language`。看板在登记的项目里有中文项目时用中文，都不是中文时用英文，还没有项目时跟随系统语言；也可以在右上角「⋯」里切换，选择记在浏览器里。项目外的命令按同样的规则决定，可用环境变量 `VIBEDOC_LANG=zh` 或 `en` 指定。macOS App 的菜单目前只有中文。
+项目里的命令输出、规则和文档跟随该项目的 `language`。看板在登记的项目里有中文项目时用中文，都不是中文时用英文，还没有项目时跟随系统语言；也可以在右上角「⋯」里切换，选择记在浏览器里。项目外的命令按同样的规则决定，可用环境变量 `VIBEDOC_LANG=zh` 或 `en` 指定。
 
 ## 配置 `vibedoc.config.json`
 
@@ -417,7 +401,6 @@ vibedoc index generate | stale [模块] [--bare] [--blank] | ack <目标>... | s
 | `test/vibedoc.test.ts` | 端到端测试 |
 | `index/` | AI 索引、过期账本与完成门禁（`fresh.ts` 扫描与判定、`gate.ts` 门禁、`cli.ts` 命令） |
 | `codemap/` | 代码地图：Rust 词法扫描、迁移重放与 SQL 引用、前端 API 调用识别、serde 字段换算、YAML 子集解析、Markdown／JSON 输出 |
-| `mac/VibeDoc.swift`、`mac/install.sh`、`mac/icon.svg` | 原生 macOS App（WebKit 窗口、菜单、服务启停）及其构建脚本 |
 | `templates/agents/` | AGENTS.md 规则区块模板（根目录规则、文档区规则） |
 | `templates/scaffold/` | `init` 生成的文档目录说明、待办、待决问题、CLAUDE.md 等 |
 

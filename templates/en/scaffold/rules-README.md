@@ -22,7 +22,7 @@ Resetting the password by email still works while it is locked.
 
 ## Writing rules
 
-- The easiest way is VibeDoc: run `vibedoc serve` in the repository (or open the VibeDoc app) and click "New rule". With the code map you can also click "Add a rule" on a route, function or table.
+- The easiest way is VibeDoc: run `vibedoc serve` in the repository and click "New rule". With the code map you can also click "Add a rule" on a route, function or table.
 - In an editor, add `### title` and the text under the right layer. The board adds the id and status lines while it runs; otherwise they are added by `vibedoc rules refresh` or when the board opens. VibeDoc assigns the ids (one ledger for all worktrees of the repository); do not write them yourself.
 - The two lines below the heading (`<!-- rule:... -->` and `> <!--rule-badge-->`) are maintained by tools; do not edit them.
 

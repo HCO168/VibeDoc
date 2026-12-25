@@ -27,7 +27,7 @@ VibeDoc 是本地的项目管理看板（规则、功能文档、表变更、项
 4. **检查**：
    - `vibedoc plugins`：列出插件和命令；加载失败会打印原因。
    - 运行自己的命令，确认输出。
-   - 看板（VibeDoc App 或 `vibedoc serve` 后打开 http://127.0.0.1:4870）里切到插件的标签页；页面出错会显示在标签页里，浏览器控制台也有。
+   - 看板（`vibedoc serve` 后打开 http://127.0.0.1:4870）里切到插件的标签页；页面出错会显示在标签页里，浏览器控制台也有。
    - 写了 `rules` 就运行 `vibedoc agents sync`，再用 `vibedoc agents check` 确认是最新。
    - 改文件的操作：确认只改了该改的部分（例如 `git diff`），再还原测试数据。
 5. **收尾**：按仓库规则记录（多数 VibeDoc 项目要求 `vibedoc changelog new`），在插件文件开头用注释写清它做什么、读写哪些文件。

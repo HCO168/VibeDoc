@@ -17,7 +17,7 @@
 ## 平台
 <!-- refs: app-f10 files.ts bin/vibedoc.js -->
 
-npm 安装的命令由 Node 入口启动，在 Windows、macOS 和 Linux 上相同。写进文档、索引和接口的路径一律用 `/`。文件先写到同目录的临时文件再整体替换，沿用原权限并跟随符号链接，中途失败时原文件不变。Windows 上目标文件被占用时会短暂重试。macOS App 只支持 macOS。
+npm 安装的命令由 Node 入口启动，在 Windows、macOS 和 Linux 上相同。写进文档、索引和接口的路径一律用 `/`。文件先写到同目录的临时文件再整体替换，沿用原权限并跟随符号链接，中途失败时原文件不变。Windows 上目标文件被占用时会短暂重试。
 
 ## 中文与英文
 <!-- refs: app-f11 i18n.ts locales/en.json skill.ts -->

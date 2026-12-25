@@ -67,7 +67,7 @@ vibedoc preset list              # module presets for websites and games
 
 The board shows Chinese when any registered project uses Chinese, and English when none does; with no projects it follows your system. Switch it in the "⋯" menu. Set `VIBEDOC_LANG=en` or `zh` to choose the language of commands run outside a project.
 
-The [Chinese README](README.md) covers the board, code map, plugins, multi-repository workspaces and the macOS app in detail. The menus of the macOS app are in Chinese only.
+The [Chinese README](README.md) covers the board, code map, plugins and multi-repository workspaces in detail.
 
 ## License
 

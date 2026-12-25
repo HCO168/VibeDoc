@@ -2,13 +2,14 @@
 // this machine's VibeDoc server on 127.0.0.1. Off until the user allows it (`vibedoc web on`), and then only for the
 // origins listed in ~/.config/vibedoc/settings.json. Requests from any other website are refused, and every request
 // must be addressed to 127.0.0.1 / localhost so a rebound DNS name cannot reach the server.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeText } from "./files.ts";
+import { mkdirSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
 import { registryFile } from "./registry.ts";
 
-/** The official hosted board (production and the HCONet dev site). */
-export const DEFAULT_WEB_ORIGINS = ["https://vibedoc.hconet.com", "https://vibedoc.hcon.dev"];
+/** The hosted board `vibedoc web on` allows when no --origin is given. */
+export const DEFAULT_WEB_ORIGINS = ["https://vibedoc.hconet.com"];
 /** Bumped when the hosted page needs server changes; the page refuses an older server with a hint to update. */
 export const WEB_API_VERSION = 1;
 
@@ -45,22 +46,29 @@ export function normalizeOrigin(value: string): string {
 export function updateSettings(patch: Record<string, unknown>) {
   const file = settingsFile();
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify({ ...readSettings(), ...patch }, null, 2)}\n`);
+  writeText(file, `${JSON.stringify({ ...readSettings(), ...patch }, null, 2)}\n`);
 }
 
 export function setWebOrigins(origins: string[]): string[] {
   const unique = [...new Set(origins.map(normalizeOrigin))];
   const file = settingsFile();
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify({ ...readSettings(), webOrigins: unique }, null, 2)}\n`);
+  writeText(file, `${JSON.stringify({ ...readSettings(), webOrigins: unique }, null, 2)}\n`);
   return unique;
 }
+
+/**
+ * What an allowed website may not do. Adding a project or plugin makes this machine load code from a folder, so a
+ * compromised website could run anything; only the local board and the command line may do that, or stop the server.
+ */
+export const localOnly = (method: string, path: string) =>
+  method !== "GET" && /^\/api\/(shutdown|projects(\/[^/]*)?|p\/[^/]+\/plugins(\/new)?)\/?$/.test(path);
 
 const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost)(:\d+)?$/;
 
 /**
- * Checks a request before routing. Returns "local" for the board this server serves (and for clients that send no
- * Origin, such as the CLI and scripts), "web" for an allowed hosted page (CORS headers are set), or null when the
+ * Checks a request before routing. Returns "local" for the board this server serves (and for clients that send
+ * neither Origin nor Sec-Fetch-Site, such as the CLI and scripts), "web" for an allowed hosted page (CORS headers are set), or null when the
  * request was refused or fully answered (a preflight).
  */
 export function gate(req: IncomingMessage, res: ServerResponse, port: number): "local" | "web" | null {
@@ -71,6 +79,10 @@ export function gate(req: IncomingMessage, res: ServerResponse, port: number): "
   };
   if (!LOOPBACK_HOST.test(String(req.headers.host ?? ""))) return refuse("只接受发给 127.0.0.1 的本机请求");
   const origin = req.headers.origin;
+  // Browsers leave Origin out of plain GETs (images, scripts) but say where they come from. Following a link is fine:
+  // the page that links here cannot read the answer.
+  const site = req.headers["sec-fetch-site"];
+  if (!origin && site && site !== "same-origin" && site !== "none" && req.headers["sec-fetch-mode"] !== "navigate") return refuse("不接受其他网站发起的请求");
   if (!origin || origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}`) {
     if (req.method === "OPTIONS") return refuse("不需要跨域");
     return "local";

@@ -1,4 +1,4 @@
-// AI index and freshness CLI (needs `codemap` and `index` in vibedoc.config.json).
+// AI index and freshness CLI (needs `index` in vibedoc.config.json).
 //   vibedoc index generate            record what is current in the ledger, rewrite <index.dir>/<module>.txt and INDEX.txt
 //   vibedoc index stale [模块] [--bare] [--blank]
 //                                     stale function comments, index lines and behavior sections, broken refs;
@@ -12,8 +12,8 @@ import { ack, counts, entryLine, gateIssues, refersTo, scan, sync, writeIndex, w
 
 const root = findRoot();
 const cfg = loadConfig(root);
-if (!cfg.codemap || !cfg.index) {
-  console.error("这个仓库没有启用 AI 索引：vibedoc.config.json 里需要 codemap 和 \"index\": {}（见 VibeDoc 的 README）。");
+if (!cfg.index) {
+  console.error("这个仓库没有启用 AI 索引：vibedoc.config.json 里需要 \"index\": {}（见 VibeDoc 的 README）。");
   process.exit(1);
 }
 const [command, ...args] = process.argv.slice(2);

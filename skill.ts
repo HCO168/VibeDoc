@@ -1,5 +1,6 @@
 // The AI skill for building VibeDoc plugins (skills/vibedoc-plugin) and the plugin scaffold it starts from.
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { writeText } from "./files.ts";
+import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,7 +31,7 @@ export function scaffoldPlugin(root: string, name: string, title: string | undef
   mkdirSync(dir, { recursive: true });
   const label = title?.trim() || name;
   const command = name.replace(/[^a-z0-9]+/g, "-");
-  writeFileSync(join(dir, "plugin.ts"), `// VibeDoc plugin "${name}". API and conventions: the vibedoc-plugin skill (vibedoc skill path).
+  writeText(join(dir, "plugin.ts"), `// VibeDoc plugin "${name}". API and conventions: the vibedoc-plugin skill (vibedoc skill path).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -63,7 +64,7 @@ export default {
 `);
   const files = [join(dir, "plugin.ts")];
   if (view) {
-    writeFileSync(join(dir, "client.js"), `// Board tab of the "${name}" plugin. vd.data(route) reads a GET route once and re-renders when it arrives.
+    writeText(join(dir, "client.js"), `// Board tab of the "${name}" plugin. vd.data(route) reads a GET route once and re-renders when it arrives.
 VibeDoc.registerView("${name}", (vd) => {
   const s = vd.data("summary");
   if (!s) return vd.h("div", { class: "empty" }, "加载中…");

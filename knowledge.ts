@@ -1,6 +1,7 @@
 // 项目知识按查询读取当前检出，不写索引账本，也不执行仓库内的程序。
+import { relative } from "./files.ts";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { join, basename, resolve, relative, sep } from "node:path";
+import { join, basename, resolve, sep } from "node:path";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
@@ -131,7 +132,7 @@ function scan(root: string, query: string, seeds: string[], analyze: boolean, re
     try {
       const path = checked(root, file);
       const st = lstatSync(path);
-      if (!st.isFile() || st.size > (2 << 20) || relative(root, realpathSync(path)).startsWith(".." + sep)) { skipped++; continue; }
+      if (!st.isFile() || st.size > (2 << 20) || relative(root, realpathSync(path)).startsWith("../")) { skipped++; continue; }
       body = readFileSync(path, "utf8");
     } catch { skipped++; continue; }
     missing.delete(file);

@@ -14,9 +14,11 @@
 //   vibedoc plugins new <名称> [--title 标签] [--view]          scaffold a plugin under tools/vibedoc-plugins and register it
 //   vibedoc skill install [--claude|--codex|--project] | path  install the AI skill for building plugins
 //   vibedoc web [on|off] [--origin <网址>]   let the hosted board (https://vibedoc.hconet.com) use this machine's server
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeText } from "./files.ts";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { basename, dirname, extname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { CONFIG_FILE, findRoot, loadConfig, type Config } from "./config.ts";
 import { renderTemplate, syncAgents, templateVars } from "./agents.ts";
 import { addProject, listProjects, projectIds, removeProject } from "./registry.ts";
@@ -60,6 +62,18 @@ function scaffold(cfg: Config): [string, string][] {
   ];
 }
 
+// The branches a new project already works with: `dev` when it has one, then its main branch.
+function detectPromotion(root: string): string[] {
+  const git = (...args: string[]) => {
+    const r = spawnSync("git", ["-C", root, ...args], { encoding: "utf8" });
+    return r.status === 0 ? r.stdout.trim() : "";
+  };
+  const names = new Set(git("for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads", "refs/remotes/origin").split("\n").map((b) => b.replace(/^origin\//, "")));
+  const current = git("symbolic-ref", "--short", "HEAD");
+  const release = ["main", "master"].find((b) => names.has(b)) ?? (current && current !== "dev" ? current : "main");
+  return names.has("dev") || current === "dev" ? ["dev", release] : [release];
+}
+
 async function init() {
   const root = process.cwd();
   const i = rest.indexOf("--name");
@@ -73,8 +87,12 @@ async function init() {
     console.log(`${CONFIG_FILE} 已存在，未改动。`);
   } else {
     // With standard modules chosen the project starts from those instead of a single "app" module.
-    const config = { name, port: 4870, language: "简体中文", modules: (ids.length || preset) ? {} : { app: name }, git: { promotion: ["dev", "main"], branchPrefix: "codex/" } };
-    writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+    const config = {
+      name, port: 4870, language: "简体中文", modules: (ids.length || preset) ? {} : { app: name },
+      git: { promotion: detectPromotion(root), branchPrefix: "task/", autoMerge: false, boardPush: false, worktrees: "~/.vibedoc/worktrees" },
+      index: {},
+    };
+    writeText(file, `${JSON.stringify(config, null, 2)}\n`);
     console.log(`已创建 ${CONFIG_FILE}`);
   }
   if (ids.length) {
@@ -87,14 +105,14 @@ async function init() {
     const path = join(root, rel);
     if (existsSync(path)) continue;
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, renderTemplate(readFileSync(join(here, "templates/scaffold", template), "utf8"), vars));
+    writeText(path, renderTemplate(readFileSync(join(here, "templates/scaffold", template), "utf8"), vars));
     console.log(`已创建 ${rel}`);
   }
   const { plugins, errors } = await loadPlugins(root, cfg);
   for (const e of errors) console.error(`插件加载失败：${e}`);
   for (const r of syncAgents(root, cfg, true, pluginRules(plugins))) console.log(`${r.file}：${{ created: "已创建", updated: "已更新", inserted: "已插入规则区块", unchanged: "已是最新" }[r.state as string] ?? r.state}`);
   if (addProject(root)) console.log("已加入 VibeDoc 项目列表");
-  console.log(`\n下一步：\n  1. 在 ${CONFIG_FILE} 里列出 modules，按需要调整 git.promotion、docs 路径；需要代码地图时加上 codemap。\n  2. 本项目特有的规则写在 AGENTS.md 区块外；改了配置后运行 vibedoc agents sync。\n  3. 运行 vibedoc serve 打开看板。`);
+  console.log(`\n下一步：\n  1. 在 ${CONFIG_FILE} 里列出 modules，按需要调整 git.promotion、docs 路径；需要函数级检测和代码地图时加上 codemap。\n  2. 本项目特有的规则写在 AGENTS.md 区块外；改了配置后运行 vibedoc agents sync。\n  3. 运行 vibedoc serve 打开看板。`);
 }
 
 // Commands contributed by the plugins of the repository you are in.
@@ -244,11 +262,11 @@ if (command === "init" || command === "preset") {
   for (const r of roots) console.log(`${ids.get(r)!.padEnd(20)} ${existsSync(join(r, CONFIG_FILE)) ? loadConfig(r).name.padEnd(16) : "（配置缺失）".padEnd(16)} ${r}`);
 } else if (command && DOC_COMMANDS.has(command)) {
   process.argv = [process.argv[0], join(here, `docs/cli${EXT}`), command, ...rest];
-  await import(join(here, `docs/cli${EXT}`));
+  await import(pathToFileURL(join(here, `docs/cli${EXT}`)).href);
 } else if (command && SUBCOMMANDS[command]) {
   process.argv = [process.argv[0], join(here, SUBCOMMANDS[command] + EXT), ...rest];
-  await import(join(here, SUBCOMMANDS[command] + EXT));
+  await import(pathToFileURL(join(here, SUBCOMMANDS[command] + EXT)).href);
 } else if (!(await pluginCommand(command))) {
-  console.log("用法：vibedoc init | serve [--only] | add | remove | projects | knowledge | workspace | preset list|show | module add|catalog | plugins [add|new] | skill install|path | web [on|off] | rules | features | tables | issues | changelog | question | todo | roadmap | totest | agents | codemap | index | <插件命令>");
+  console.log("用法：vibedoc init | serve [--only] | add | remove | projects | knowledge | workspace | preset list|show | module add|catalog | plugins [add|new] | skill install|path | rules | features | tables | issues | changelog | question | todo | roadmap | totest | agents | codemap | index | <插件命令>");
   process.exitCode = command ? 1 : 0;
 }

@@ -3,7 +3,7 @@
 // code map (Rust + SQL migrations + TS/React frontend analysis) is off unless `codemap` is present.
 // The document layout (`docs`) defaults to the tree `vibedoc init` creates under `docs.root` ("doc").
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 export const CONFIG_FILE = "vibedoc.config.json";
 
@@ -41,7 +41,11 @@ export type Config = {
   language: string;
   docs: DocsLayout;
   // Integration branch, promotion chain (first = integration, last = release) and task branch prefix.
-  git: { promotion: string[]; branchPrefix: string };
+  // autoMerge: the agent merges finished work into the integration branch and pushes it; otherwise it asks first.
+  // boardPush: the board shows origin/<integration> through its own checkout and pushes edits made there;
+  // otherwise it reads and writes the folder. worktrees: where `vibedoc workspace start` creates worktrees.
+  // A config without these keys keeps the behavior from before they existed; `vibedoc init` writes neutral values.
+  git: { promotion: string[]; branchPrefix: string; autoMerge: boolean; boardPush: boolean; worktrees: string };
   rulesDir: string;
   featuresDir: string;
   tablesDir: string;
@@ -61,10 +65,11 @@ export type Config = {
     typescriptRoots: string[];
     tsconfig: string | null;
   };
-  // AI index and freshness ledger (needs `codemap`): one condensed line per source file under `dir`, a ledger
+  // AI index and freshness ledger: one condensed line per source file under `dir`, a ledger
   // of content hashes that marks function comments, behavior sections and index lines stale when the code they
   // describe changes, and (with `gate`) a completion check before a feature or rule is marked done.
-  index: null | { dir: string; gate: boolean };
+  // `sources`: globs of files to index file by file (any language). Without a code map every source file is.
+  index: null | { dir: string; gate: boolean; sources: string[] };
   // Extra directories whose changes refresh the code map (crate src, migrations and frontend roots are always watched).
   watch: string[];
   // Project plugins: ES module paths relative to the repository root (see plugins.ts).
@@ -94,7 +99,7 @@ export function loadConfig(root: string): Config {
   const human = str(d.human, `${docRoot}/human`);
   const promotion = strs(raw.git?.promotion);
   return {
-    name: str(raw.name, root.split("/").pop() || "VibeDoc"),
+    name: str(raw.name, basename(root) || "VibeDoc"),
     port: Number(process.env.PORT ?? raw.port ?? 4870),
     language: str(raw.language, "简体中文"),
     docs: {
@@ -114,7 +119,7 @@ export function loadConfig(root: string): Config {
       deploylogs: str(d.deploylogs, `${docRoot}/deploy_logs`),
       expired: str(d.expired, `${docRoot}/expired`),
     },
-    git: { promotion: promotion.length ? promotion : ["dev", "main"], branchPrefix: str(raw.git?.branchPrefix, "codex/") },
+    git: { promotion: promotion.length ? promotion : ["dev", "main"], branchPrefix: str(raw.git?.branchPrefix, "codex/"), autoMerge: raw.git?.autoMerge !== false, boardPush: raw.git?.boardPush !== false, worktrees: str(raw.git?.worktrees, "~/.codex/worktrees") },
     rulesDir: str(raw.rulesDir, `${human}/rules`),
     featuresDir: str(raw.featuresDir, `${docRoot}/features`),
     tablesDir: str(raw.tablesDir, `${docRoot}/table-changes`),
@@ -132,7 +137,7 @@ export function loadConfig(root: string): Config {
           tsconfig: typeof cm.tsconfig === "string" ? cm.tsconfig : null,
         }
       : null,
-    index: raw.index && typeof raw.index === "object" ? { dir: str(raw.index.dir, `${docRoot}/index`), gate: raw.index.gate !== false } : null,
+    index: raw.index && typeof raw.index === "object" ? { dir: str(raw.index.dir, `${docRoot}/index`), gate: raw.index.gate !== false, sources: strs(raw.index.sources) } : null,
     watch: strs(raw.watch),
     plugins: strs(raw.plugins),
   };

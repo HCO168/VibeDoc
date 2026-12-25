@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { loadConfig } from "./config.ts";
 
 // Git 钩子里继承的环境变量可能把 -C 指回另一个仓库。
@@ -28,7 +28,7 @@ function repo(root: string) {
   }
   const remote = git(root, ["remote"])!.split("\n").includes("origin");
   const ref = remote ? "refs/remotes/origin/" + branch : "refs/heads/" + branch;
-  return { branch, remote, ref, prefix: cfg.git.branchPrefix };
+  return { branch, remote, ref, prefix: cfg.git.branchPrefix, worktrees: cfg.git.worktrees };
 }
 
 function resolveCommit(root: string, ref: string) {
@@ -94,12 +94,12 @@ export function inspectTrees(root: string) {
 
 export function startTree(root: string, slug: string) {
   if (!/^[a-z0-9][a-z0-9_-]{0,79}$/.test(slug)) throw new Error("任务短名只允许小写字母、数字、下划线和连字符");
-  const { remote, branch: base, ref, prefix } = repo(root);
+  const { remote, branch: base, ref, prefix, worktrees } = repo(root);
   const branch = prefix + slug;
   if (!/^[a-zA-Z0-9_][\w./-]*$/.test(branch) || git(root, ["check-ref-format", "refs/heads/" + branch], true) === null) {
     throw new Error("任务分支前缀不合法");
   }
-  const parent = join(homedir(), ".codex", "worktrees", slug);
+  const parent = join(resolve(root, worktrees.replace(/^~(?=[\\/]|$)/, () => homedir())), slug);
   const path = join(parent, basename(root));
   if (lstatSync(parent, { throwIfNoEntry: false })?.isSymbolicLink() || lstatSync(path, { throwIfNoEntry: false })) {
     throw new Error("工作树目标已存在或任务目录为符号链接");

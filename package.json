@@ -11,7 +11,7 @@
   "homepage": "https://github.com/HCO168/VibeDoc",
   "type": "module",
   "bin": {
-    "vibedoc": "bin/vibedoc"
+    "vibedoc": "bin/vibedoc.js"
   },
   "files": [
     "bin/",

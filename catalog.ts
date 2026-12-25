@@ -2,7 +2,8 @@
 // description and typical features. A project can start from a selection of them (`vibedoc init --modules`,
 // the board's 增加项目 form) or add one later; with `features` the module also gets a feature document draft
 // whose items start as 新提出 for the user to confirm, edit or delete.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeText } from "./files.ts";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Config } from "./config.ts";
@@ -61,6 +62,6 @@ function writeFeatureDraft(root: string, cfg: Config, m: StandardModule) {
   if (existsSync(file)) return;
   mkdirSync(dirname(file), { recursive: true });
   const items = m.features.map((f) => `### ${f.title}\n${f.body}\n`).join("\n");
-  writeFileSync(file, `# ${m.title}（${m.id}）\n\n${kind.intro}\n\n${m.description}\n\n## 常见功能（待确认）\n\n${items}`);
+  writeText(file, `# ${m.title}（${m.id}）\n\n${kind.intro}\n\n${m.description}\n\n## 常见功能（待确认）\n\n${items}`);
   new RuleStore(root, new Map(), kind).refresh(m.id);
 }

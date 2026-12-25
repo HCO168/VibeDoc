@@ -1,8 +1,9 @@
 // The projects one VibeDoc server manages: ~/.config/vibedoc/projects.json (XDG_CONFIG_HOME respected),
 // a list of repository roots that each hold a vibedoc.config.json.
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { writeText } from "./files.ts";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { CONFIG_FILE } from "./config.ts";
 
 export const registryFile = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "vibedoc", "projects.json");
@@ -18,7 +19,7 @@ export function listProjects(): string[] {
 
 function save(roots: string[]) {
   mkdirSync(dirname(registryFile()), { recursive: true });
-  writeFileSync(registryFile(), `${JSON.stringify({ projects: roots }, null, 2)}\n`);
+  writeText(registryFile(), `${JSON.stringify({ projects: roots }, null, 2)}\n`);
 }
 
 // The same folder can be reached through symlinks (macOS /var vs /private/var); register its real path.
@@ -29,6 +30,21 @@ const canonical = (path: string) => {
     return resolve(path);
   }
 };
+
+/** Why a folder must not be initialized from the board, or null. A mistyped path should not fill the home folder,
+ * a disk's root or a settings folder with documents. */
+export function unsuitable(path: string): string | null {
+  const dir = canonical(path);
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return "这不是文件夹";
+  const home = canonical(homedir());
+  if (dir === home || home.startsWith(dir.endsWith(sep) ? dir : dir + sep)) return "不能在用户主目录或它的上级目录里初始化，请选择项目文件夹";
+  if (dirname(dir) === dir) return "不能在磁盘根目录里初始化，请选择项目文件夹";
+  // A repository was put there on purpose (agents keep their worktrees in such folders); so were temporary folders.
+  if (existsSync(join(dir, ".git")) || dir.startsWith(canonical(tmpdir()) + sep)) return null;
+  const inHome = dir.startsWith(home + sep) ? dir.slice(home.length + 1).split(sep)[0] : "";
+  if (inHome.startsWith(".") || inHome === "Library" || inHome === "AppData") return "不能在系统或应用的设置目录里初始化，请选择项目文件夹";
+  return null;
+}
 
 // Returns false when it was already registered.
 export function addProject(path: string): boolean {

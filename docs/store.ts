@@ -1,8 +1,9 @@
 // The managed document system besides rules/features/tables: change logs, open questions, todo,
 // QA handoffs, goals, requests and sketches. Used by the CLI (for AI agents) and the board.
+import { posix, readText, relative, writeText } from "../files.ts";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, extname, join, relative, resolve, sep } from "node:path";
+import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { dirname, extname, join, resolve, sep } from "node:path";
 import { versionOf } from "../rules/store.ts";
 import { Roadmap } from "./roadmap.ts";
 import type { Config } from "../config.ts";
@@ -12,10 +13,10 @@ export const dateOf = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth()
 const timeOf = (d = new Date()) => `${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
 const zone = () => new Intl.DateTimeFormat("en-US", { timeZoneName: "short" }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value ?? "";
 
-const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
+const read = (path: string) => (existsSync(path) ? readText(path) : "");
 const write = (path: string, text: string) => {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, text);
+  writeText(path, text);
 };
 
 // ---------- change log roles ----------
@@ -108,7 +109,7 @@ export class DocSystem {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new Error("短名只能用小写字母、数字和连字符");
     checkChangelogRole(role, opts.generic);
     const now = new Date();
-    const rel = join(this.cfg.docs.changelogs, dateOf(now), `${timeOf(now)}_${role}_${slug}.md`);
+    const rel = posix(join(this.cfg.docs.changelogs, dateOf(now), `${timeOf(now)}_${role}_${slug}.md`));
     if (existsSync(this.abs(rel))) throw new Error(`${rel} 已存在`);
     const stamp = `${dateOf(now)} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} ${zone()}`.trim();
     const sections = body.trim() || "### 变更内容\n\n- 用户要求：\n- \n\n### 影响范围\n\n- \n\n### 文档\n\n- \n\n### 验证\n\n- ";
@@ -317,7 +318,7 @@ export class DocSystem {
   readFile(rel: string): string {
     const abs = this.safePath(rel);
     if (!existsSync(abs) || statSync(abs).isDirectory()) throw Object.assign(new Error("文件不存在"), { status: 404 });
-    return readFileSync(abs, "utf8");
+    return readText(abs);
   }
   // The user's own request files: create or overwrite one under the requests directory.
   saveRequest(name: string, text: string): string {
@@ -344,7 +345,7 @@ export class DocSystem {
   saveSketch(name: string, data: Buffer): string {
     const clean = name.trim().split(/[\\/]/).pop()!;
     if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,120}\.(png|jpe?g|gif|webp|svg|pdf)$/iu.test(clean)) throw new Error("只能上传图片或 PDF，文件名只能用文字、数字、空格、点、下划线和连字符");
-    const rel = join(this.cfg.docs.sketches, clean);
+    const rel = posix(join(this.cfg.docs.sketches, clean));
     if (existsSync(this.abs(rel))) throw Object.assign(new Error("同名文件已存在，换个名字再传"), { status: 409 });
     write(this.abs(rel), data as unknown as string);
     return rel;

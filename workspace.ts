@@ -1,6 +1,7 @@
 // 工作区配置只存在本机。定位任务时读模块元数据，选定目标之后才读取该模块的索引。
+import { relative } from "./files.ts";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { CONFIG_FILE, loadConfig } from "./config.ts";
 import { globToRegExp, loadModules } from "./codemap/model.ts";
@@ -58,7 +59,7 @@ export function catalog() {
 
 function inside(root: string, path: string): boolean {
   const rel = relative(root, path);
-  return rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel);
+  return rel !== ".." && !rel.startsWith("../") && !isAbsolute(rel);
 }
 
 function localFile(root: string, path: string): boolean {
@@ -88,7 +89,7 @@ function candidates(project: Project, task: string, explicit?: string): Match[] 
   const add = (module: string | null, reason: string, rank: number) => hits.push({ project: id, module, reason, rank });
   const absolute = isAbsolute(task);
   if (absolute && !inside(root, task)) return [];
-  const file = relative(root, resolve(root, task)).split(sep).join("/");
+  const file = relative(root, resolve(root, task));
   if (file === ".." || file.startsWith("../")) return [];
   const exact = absolute || (task.includes("/") && localFile(root, file));
   const owner = shared.get(file);
@@ -117,7 +118,7 @@ function context(project: Project, module: string | null, task: string) {
     if (cfg.index && localFile(root, path)) {
       files.push(path);
       const lines = readFileSync(join(root, path), "utf8").split(/\r?\n/).filter((line) => line.trim() && !line.startsWith("#"));
-      const needle = relative(root, resolve(root, task)).split(sep).join("/");
+      const needle = relative(root, resolve(root, task));
       const direct = lines.filter((line) => line.startsWith(needle + " "));
       const words = task.toLowerCase().split(/[\s，。、/]+/).filter((word) => word.length > 1 && word !== module);
       const related = lines.filter((line) => words.some((word) => line.toLowerCase().includes(word)));

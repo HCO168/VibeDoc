@@ -40,7 +40,9 @@ function withLock<T>(file: string, fn: () => T): T {
       closeSync(openSync(lock, "wx"));
       break;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const code = (error as NodeJS.ErrnoException).code;
+      // Windows answers EPERM/EACCES while a just-deleted lock file is still being closed.
+      if (code !== "EEXIST" && !(process.platform === "win32" && (code === "EPERM" || code === "EACCES") && Date.now() < deadline)) throw error;
       try {
         if (Date.now() - statSync(lock).mtimeMs > 30_000) rmSync(lock, { force: true });
       } catch {}

@@ -13,7 +13,8 @@
 // Ids are never chosen by hand: refresh, add and id all take numbers from the ledger shared by every worktree
 // (rules/ids.ts), so parallel agents cannot hand out the same id.
 // 状态：new confirm doing done(已持久化，合入开发主分支) released(已上线正式站) parked
-import { relative } from "node:path";
+
+import { relative } from "../files.ts";
 import { execFileSync } from "node:child_process";
 import { RuleStore, FEATURES, FEATURE_STATUSES, parseRules, kindsFor, type RuleItem } from "../rules/store.ts";
 import { findRoot, loadConfig } from "../config.ts";

@@ -1798,7 +1798,7 @@ function renderManage() {
       h("div", { class: "manage-form" }, h("label", { class: "empty" }, "上传图片或 PDF：", input), err),
       d.sketches.length ? h("div", { class: "sketch-grid" }, d.sketches.map((f) => /\.md$/.test(f.name)
         ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); openDocFile(f.path); } }, h("div", { class: "cap" }, f.name))
-        : h("a", { href: rawUrl(f.path), target: "_blank", rel: "noopener" }, /\.pdf$/i.test(f.name) ? h("div", { class: "cap", style: "height:140px" }, "PDF") : h("img", { src: rawUrl(f.path), alt: f.name, loading: "lazy" }), h("div", { class: "cap" }, f.name))))
+        : h("a", { href: rawUrl(f.path), target: "_blank", rel: "noopener" }, /\.pdf$/i.test(f.name) ? h("div", { class: "cap", style: "height:140px" }, "PDF") : h("img", { src: rawUrl(f.path), crossorigin: HOSTED ? "anonymous" : null, alt: f.name, loading: "lazy" }), h("div", { class: "cap" }, f.name))))
         : h("div", { class: "empty" }, "还没有草图。"),
       m.file && d.sketches.some((f) => f.path === m.file) ? h("div", { class: "doc", style: "margin-top:12px" }, mdBlocks(m.text, (t) => h("h4", {}, t))) : null];
   } else if (m.section === "deliverables") {
@@ -2853,7 +2853,7 @@ function applyPlugins() {
     const key = `${PROJECT}:${p.name}`;
     if (pluginScripts.has(key)) continue;
     pluginScripts.add(key);
-    document.head.append(h("script", { src: P(`/plugins/${p.name}/client.js`), "data-project": PROJECT }));
+    document.head.append(h("script", { src: P(`/plugins/${p.name}/client.js`), crossorigin: HOSTED ? "anonymous" : null, "data-project": PROJECT }));
   }
   if (state.view.startsWith("plugin:") && !(CONFIG.plugins || []).some((p) => `plugin:${p.name}` === state.view)) state.view = "features";
 }
@@ -3036,7 +3036,7 @@ function renderConnect(problem, change = false) {
   localNetworkPermission().then((state) => {
     if (state === "denied") err.textContent = "浏览器已禁止这个网站访问本地网络：点地址栏左侧的图标 → 网站设置 → 本地网络访问 → 允许，然后刷新页面。";
   });
-  const own = ["https://vibedoc.hconet.com", "https://vibedoc.hcon.dev"].includes(location.origin) ? "" : ` --origin ${location.origin}`;
+  const own = ["https://vibedoc.hconet.com"].includes(location.origin) ? "" : ` --origin ${location.origin}`;
   const cmd = (text) => h("code", { class: "cmd" }, text);
   const retry = async () => {
     const url = server.value.trim().replace(/\/+$/, "");

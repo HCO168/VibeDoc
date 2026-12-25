@@ -1,5 +1,6 @@
+import { relative } from "../files.ts";
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
-import { join, relative, dirname, basename } from "node:path";
+import { join, dirname, basename } from "node:path";
 import { parseYaml } from "./yaml.ts";
 import type { Sources } from "../modulemeta.ts";
 import type { Config } from "../config.ts";

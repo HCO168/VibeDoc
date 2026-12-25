@@ -1,7 +1,8 @@
 // Board edits to a project's own setup: new modules (modules.yaml or the config's inline `modules`) and
 // plugins. Text outside the changed entry is left as it is.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve, relative, isAbsolute } from "node:path";
+import { relative, writeText } from "./files.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve, isAbsolute } from "node:path";
 import { CONFIG_FILE, type Config } from "./config.ts";
 import { loadModules } from "./codemap/model.ts";
 
@@ -11,7 +12,7 @@ function updateConfig(root: string, change: (raw: Record<string, any>) => void) 
   const file = join(root, CONFIG_FILE);
   const raw = JSON.parse(readFileSync(file, "utf8"));
   change(raw);
-  writeFileSync(file, `${JSON.stringify(raw, null, 2)}\n`);
+  writeText(file, `${JSON.stringify(raw, null, 2)}\n`);
 }
 
 // A YAML scalar our subset reader returns unchanged: plain when safe, otherwise double-quoted.
@@ -39,7 +40,7 @@ export function addModule(root: string, cfg: Config, m: NewModule): string {
     }
     if (at < 0) lines.push("", "modules:", ...block);
     else lines.splice(at + 1, 0, ...block, "");
-    writeFileSync(file, lines.join("\n"));
+    writeText(file, lines.join("\n"));
     return cfg.modulesFile!;
   }
   updateConfig(root, (raw) => {

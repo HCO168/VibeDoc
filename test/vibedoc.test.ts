@@ -36,6 +36,7 @@ function makeAlpha() {
   spawnSync("git", ["init", "-q"], { cwd: A });
   assert.equal(vibedoc(A, "init", "--name", "Alpha").code, 0);
   const cfg = JSON.parse(read(join(A, "vibedoc.config.json")));
+  delete cfg.index; // the index test turns it on
   Object.assign(cfg, {
     modules: { items: "条目" },
     modulesFile: "doc/modules/modules.yaml",
@@ -106,6 +107,12 @@ before(async () => {
   makeAlpha();
   mkdirSync(B, { recursive: true });
   assert.equal(vibedoc(B, "init", "--name", "Beta").code, 0);
+  // Documents only, without the index new projects start with.
+  const beta = JSON.parse(read(join(B, "vibedoc.config.json")));
+  delete beta.index;
+  beta.git = { promotion: ["dev", "main"], branchPrefix: "codex/" };
+  write(join(B, "vibedoc.config.json"), JSON.stringify(beta, null, 2));
+  assert.equal(vibedoc(B, "agents", "sync").code, 0);
   const port = 47000 + Math.floor(Math.random() * 1000);
   base = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, [join(HOME, "server.ts")], { cwd: tmp, env: { ...env, PORT: String(port) }, stdio: "pipe" });
@@ -120,9 +127,14 @@ before(async () => {
   }
   assert.ok(token, "server did not start");
 });
-after(() => {
-  server?.kill();
-  rmSync(tmp, { recursive: true, force: true });
+after(async () => {
+  if (server && server.exitCode === null) {
+    const closed = new Promise((r) => server.once("exit", r));
+    server.kill();
+    await closed;
+  }
+  // Windows keeps a folder busy for a moment after the last process using it has ended.
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
 test("init scaffolds the document tree, rule blocks and registry", () => {
@@ -298,7 +310,18 @@ test("hosted board: allowed origins, preflight and loopback-only hosts", async (
   assert.equal(vibedoc(tmp, "web", "on", "--origin", "https://board.example.org/x").code, 0);
   assert.equal((await raw("GET", "/api/session", { Origin: "https://board.example.org" })).status, 200);
   assert.equal(vibedoc(tmp, "web", "on", "--origin", "http://example.com").code, 1);
+  // An allowed website edits documents, but cannot make this machine load code or stop the server.
+  const asSite = { Origin: site, "X-Board-Token": token, "Content-Type": "application/json" };
+  for (const [method, path] of [["POST", "/api/projects"], ["DELETE", "/api/projects/beta"], ["POST", "/api/p/beta/plugins"], ["POST", "/api/p/beta/plugins/new"], ["POST", "/api/shutdown"]]) {
+    const denied = await raw(method, path, asSite);
+    assert.equal(denied.status, 403, path);
+  }
+  assert.ok((await api("GET", "/api/projects")).json.projects.some((p: any) => p.id === "beta"));
   assert.equal(vibedoc(tmp, "web", "off").code, 0);
+  // Without an Origin header the browser still says that another site asked; a followed link is fine.
+  assert.equal((await raw("GET", "/api/session", { "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors" })).status, 403);
+  assert.equal((await raw("GET", "/", { "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate" })).status, 200);
+  assert.equal((await raw("GET", "/api/projects", { "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors" })).status, 200);
   assert.equal((await raw("GET", "/api/session", { Origin: site })).status, 403);
 });
 
@@ -472,7 +495,7 @@ test("standard modules, plugin scaffold and the AI skill", async () => {
   assert.equal((await api("GET", "/api/p/epsilon/plugins/board-only/summary")).json.project, "Epsilon");
   assert.match(await (await fetch(`${base}/api/p/epsilon/plugins/board-only/client.js`)).text(), /registerView\("board-only"/);
   // skill: path and project install
-  assert.match(vibedoc(E, "skill", "path").out.trim(), /skills\/vibedoc-plugin$/);
+  assert.match(vibedoc(E, "skill", "path").out.trim(), /skills[\\/]vibedoc-plugin$/);
   assert.match(vibedoc(E, "skill", "install", "--project").out, /\.claude\/skills\/vibedoc-plugin/);
   assert.match(read(join(E, ".claude/skills/vibedoc-plugin/SKILL.md")), /^---\nname: vibedoc-plugin/);
   assert.ok(existsSync(join(E, ".claude/skills/vibedoc-plugin/references/examples.md")));
@@ -833,7 +856,7 @@ test("工作树检查保留改动，创建从最新集成分支开始，远端�
   const upstream = join(home, "upstream");
   const settings = join(home, "config");
   mkdirSync(upstream, { recursive: true });
-  const options = { ...env, XDG_CONFIG_HOME: settings, HOME: home, GIT_CONFIG_NOSYSTEM: "1" };
+  const options = { ...env, XDG_CONFIG_HOME: settings, HOME: home, USERPROFILE: home, GIT_CONFIG_NOSYSTEM: "1" };
   const git = (cwd: string, ...args: string[]) => {
     const p = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args], { env: options, cwd, encoding: "utf8" });
     assert.equal(p.status, 0, p.stderr);
@@ -893,6 +916,9 @@ test("the board reads and writes the integration branch through its own checkout
   sh(tmp, "clone", "-q", remote, C);
   sh(C, "switch", "-q", "-c", "dev");
   assert.equal(vibedoc(C, "init", "--name", "Branchy").code, 0);
+  const shared = JSON.parse(read(join(C, "vibedoc.config.json")));
+  shared.git.boardPush = true;
+  write(join(C, "vibedoc.config.json"), JSON.stringify(shared, null, 2));
   sh(C, "add", "-A");
   sh(C, "commit", "-q", "-m", "init");
   sh(C, "push", "-q", "origin", "dev");
@@ -1104,4 +1130,91 @@ test("two processes numbering the same new item agree on its id and keep text wr
   assert.deepEqual(read(file).match(/feature:app-f\d+/g), ["feature:app-f1", "feature:app-f2"]);
   assert.match(read(file), /等待期间补的一段。/);
   assert.equal(JSON.parse(read(ledger)).files["doc/features/app.md"], 2);
+});
+
+test("files are replaced whole, keep their permissions and follow links", async () => {
+  const { writeText } = await import("../files.ts");
+  const { chmodSync, readdirSync, statSync, symlinkSync, lstatSync } = await import("node:fs");
+  const dir = join(tmp, "atomic");
+  const file = join(dir, "a.md");
+  writeText(file, "一");
+  if (process.platform !== "win32") {
+    chmodSync(file, 0o600);
+    symlinkSync(file, join(dir, "link.md"));
+    writeText(join(dir, "link.md"), "二");
+    assert.ok(lstatSync(join(dir, "link.md")).isSymbolicLink());
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+  } else writeText(file, "二");
+  assert.equal(read(file), "二");
+  assert.deepEqual(readdirSync(dir).filter((f) => f.endsWith(".tmp")), []);
+});
+
+test("the board refuses to initialize home, its parents and settings folders", async () => {
+  const { unsuitable } = await import("../registry.ts");
+  const { homedir } = await import("node:os");
+  for (const dir of [homedir(), dirname(homedir()), join(tmp, "missing")]) assert.ok(unsuitable(dir), dir);
+  const plain = join(tmp, "plain-folder");
+  mkdirSync(plain, { recursive: true });
+  assert.equal(unsuitable(plain), null);
+});
+
+test("new projects get neutral defaults; configs without the new keys keep the old behavior", async () => {
+  const { loadConfig } = await import("../config.ts");
+  const make = (name: string, ...branches: string[]) => {
+    const dir = join(tmp, name);
+    mkdirSync(dir, { recursive: true });
+    spawnSync("git", ["init", "-q", "-b", branches[0]], { cwd: dir });
+    spawnSync("git", ["commit", "-q", "--allow-empty", "-m", "init"], { cwd: dir, env });
+    for (const b of branches.slice(1)) spawnSync("git", ["branch", b], { cwd: dir });
+    assert.equal(vibedoc(dir, "init").code, 0);
+    vibedoc(dir, "remove", dir);
+    return dir;
+  };
+  const single = make("neutral-one", "master");
+  const cfg = JSON.parse(read(join(single, "vibedoc.config.json")));
+  assert.deepEqual(cfg.git, { promotion: ["master"], branchPrefix: "task/", autoMerge: false, boardPush: false, worktrees: "~/.vibedoc/worktrees" });
+  const rules = read(join(single, "AGENTS.md"));
+  assert.match(rules, /由用户决定是否合并和推送/);
+  assert.doesNotMatch(rules, /codex\/|逐级进行|合并到 `master`，有远端则推送/);
+  assert.deepEqual(JSON.parse(read(join(make("neutral-two", "main", "dev"), "vibedoc.config.json"))).git.promotion, ["dev", "main"]);
+  const old = join(tmp, "old-config");
+  write(join(old, "vibedoc.config.json"), '{"name":"Old","git":{"promotion":["main"]}}');
+  assert.deepEqual(loadConfig(old).git, { promotion: ["main"], branchPrefix: "codex/", autoMerge: true, boardPush: true, worktrees: "~/.codex/worktrees" });
+  assert.equal(vibedoc(old, "agents", "sync").code, 0);
+  assert.match(read(join(old, "AGENTS.md")), /合并到 `main`，有远端则推送/);
+});
+
+test("AI index for any language: file-level staleness and the completion gate", () => {
+  const P = join(tmp, "python");
+  mkdirSync(P, { recursive: true });
+  spawnSync("git", ["init", "-q", "-b", "main"], { cwd: P });
+  write(join(P, "app.py"), "def focus(minutes=25):\n    return minutes\n");
+  write(join(P, "src/store.go"), "package store\n");
+  write(join(P, "node_modules/x/index.js"), "1\n");
+  write(join(P, "ignored.py"), "1\n");
+  write(join(P, ".gitignore"), "ignored.py\n");
+  assert.equal(vibedoc(P, "init", "--name", "Py").code, 0);
+  vibedoc(P, "remove", P);
+  const id = vibedoc(P, "features", "add", "app", "--title", "专注").out.trim();
+  write(join(P, "doc/behavior/timer.md"), `# 计时\n\n<!-- refs: ${id} app.py -->\n\n默认 25 分钟。\n`);
+  assert.equal(vibedoc(P, "index", "generate").code, 0);
+  const index = join(P, "doc/index/app.txt");
+  assert.match(read(index), /^app\.py \[source\] role: \?$/m);
+  assert.match(read(index), /^src\/store\.go \[source\]/m);
+  assert.doesNotMatch(read(index), /node_modules|ignored/);
+  write(index, read(index).replaceAll("role: ?", "role: 计时"));
+  assert.equal(vibedoc(P, "index", "generate").code, 0);
+  // Only the line endings differ: nothing is stale.
+  write(join(P, "app.py"), read(join(P, "app.py")).replaceAll("\n", "\r\n"));
+  assert.match(vibedoc(P, "index", "stale").out, /没有过期内容/);
+  write(join(P, "app.py"), "def focus(minutes=50):\n    return minutes\n");
+  const stale = vibedoc(P, "index", "stale").out;
+  assert.match(stale, /索引行\s+app\.py/);
+  assert.match(stale, /doc\/behavior\/timer\.md#计时.*app\.py/);
+  const refused = vibedoc(P, "features", "set", "done", id, "--impl", "app.py");
+  assert.equal(refused.code, 1);
+  assert.match(refused.out, /行为文档待更新/);
+  write(join(P, "doc/behavior/timer.md"), read(join(P, "doc/behavior/timer.md")).replace("25", "50"));
+  assert.equal(vibedoc(P, "index", "ack", "app.py").code, 0);
+  assert.equal(vibedoc(P, "features", "set", "done", id, "--impl", "app.py").code, 0);
 });

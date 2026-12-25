@@ -1,5 +1,6 @@
 // 里程碑按文件保存，状态和依赖可用 Git 审阅，正文和发布检查也可直接编辑。
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readText, writeText } from "../files.ts";
+import { existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { versionOf } from "../rules/store.ts";
 
@@ -67,7 +68,7 @@ export class Roadmap {
       const name = entry.name;
       if (!entry.isFile() || name === "README.md" || !name.endsWith(".md")) continue;
       try {
-        const raw = readFileSync(join(this.dir, name), "utf8");
+        const raw = readText(join(this.dir, name));
         items.push({ ...parse(name.slice(0, -3), raw), version: versionOf(raw) });
       }
       catch (e) { errors.push({ name, message: (e as Error).message }); }
@@ -111,7 +112,8 @@ export class Roadmap {
       if (m.checks.some((c) => !c.checked)) throw fail("请先完成所有检查项");
     }
     mkdirSync(this.dir, { recursive: true });
-    writeFileSync(path, serialize(m), { flag: version === undefined ? "wx" : "w" });
+    if (version === undefined) writeFileSync(path, serialize(m), { flag: "wx" });
+    else writeText(path, serialize(m));
     return m;
   }
 }

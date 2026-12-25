@@ -1,6 +1,7 @@
 // TypeScript 编译器只解析源码和类型，不加载被分析项目的插件或运行项目代码。
+import { relative } from "../files.ts";
 import { createRequire } from "node:module";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type TS from "typescript";
 import type { FnNode } from "./model.ts";
 

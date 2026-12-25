@@ -1,8 +1,9 @@
+import { posix, relative } from "./files.ts";
 import { moduleMetadata } from "./modulemeta.ts";
 // One repository served by VibeDoc: its config, rule/feature/table stores, the rest of the document system,
 // the code map cache, file watchers, live-event clients, and the per-project API (`/api/p/<id>/...`, prefix removed).
 import { existsSync, readFileSync, watch, type FSWatcher } from "node:fs";
-import { join, dirname, relative, extname } from "node:path";
+import { join, basename, dirname, extname } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { decision } from "./knowledge.ts";
 import { buildModel, loadModules } from "./codemap/model.ts";
@@ -18,6 +19,7 @@ import { addModule, addPlugin } from "./configedit.ts";
 import { applyStandardModules } from "./catalog.ts";
 import { scaffoldPlugin } from "./skill.ts";
 import { browserJson, fileJson, scan, type Scan } from "./index/fresh.ts";
+import { isSource, plainSources } from "./index/sources.ts";
 import { Board, listBranches } from "./board.ts";
 
 export const send = (res: ServerResponse, status: number, data: unknown, type = "application/json; charset=utf-8") => {
@@ -91,7 +93,8 @@ export class Project {
   constructor(id: string, repo: string, useBoard = true, reopen: () => void = () => {}) {
     this.id = id;
     this.repo = repo;
-    this.board = useBoard ? new Board(repo, loadConfig(repo), () => this.emit("board", this.board!.info()), reopen) : null;
+    const own = loadConfig(repo);
+    this.board = useBoard && own.git.boardPush ? new Board(repo, own, () => this.emit("board", this.board!.info()), reopen) : null;
     const root = this.board?.dir ?? repo;
     this.root = root;
     this.cfg = loadConfig(root);
@@ -137,7 +140,7 @@ export class Project {
     const metadata = new Map(defs.filter(m => m.metadata).map(m => [m.id, moduleMetadata(this.root, m.id, m.metadata!)]));
     return {
       id: this.id, name: c.name, root: this.repo, board: this.board?.info() ?? null, rulesDir: c.rulesDir, featuresDir: c.featuresDir, tablesDir: c.tablesDir, issuesDir: c.issuesDir,
-      migrationsDir: c.codemap?.migrationsDir ?? null, codemap: !!c.codemap, index: !!(c.codemap && c.index), docs: c.docs,
+      migrationsDir: c.codemap?.migrationsDir ?? null, codemap: !!c.codemap, index: !!c.index, docs: c.docs,
       agents: syncAgents(this.root, c, false, pluginRules(this.plugins)).filter((r) => r.state !== "unchanged").map((r) => r.file),
       plugins: this.plugins.map(({ plugin }) => ({ name: plugin.name, title: plugin.title ?? plugin.name, view: !!plugin.client })),
       pluginPaths: c.plugins,
@@ -165,7 +168,7 @@ export class Project {
   }
 
   private scanIndex(): Scan {
-    if (!this.cfg.codemap || !this.cfg.index) throw Object.assign(new Error("这个项目没有启用 AI 索引"), { status: 404 });
+    if (!this.cfg.index) throw Object.assign(new Error("这个项目没有启用 AI 索引"), { status: 404 });
     return (this.indexScan ??= scan(this.root, this.cfg, this.codeModel()));
   }
 
@@ -217,7 +220,7 @@ export class Project {
       try {
         this.watchers.push(watch(dir, { recursive: true }, (_e, file) => {
           if (!file) return;
-          const f = String(file);
+          const f = posix(String(file));
           if (!prefix) cb(f);
           else if (f === prefix || f.startsWith(`${prefix}/`)) cb(f.slice(prefix.length + 1));
         }));
@@ -235,9 +238,14 @@ export class Project {
       const dirs = [...cfg.codemap.crates.map((c) => `${c.dir}/src`), ...(cfg.codemap.migrationsDir ? [cfg.codemap.migrationsDir] : []), ...cfg.codemap.frontendRoots, ...cfg.codemap.typescriptRoots, ...cfg.watch];
       for (const d of new Set(dirs)) watchPath(d, onCode);
       const config = cfg.codemap.tsconfig ?? "tsconfig.json";
-      watchPath(dirname(config), f => f === config.split("/").pop() && onCode());
+      watchPath(dirname(config), f => f === basename(config) && onCode());
     }
-    if (cfg.modulesFile) watchPath(dirname(cfg.modulesFile), (f) => f === cfg.modulesFile!.split("/").pop() && onCode());
+    // Sources indexed file by file: watch the folders that hold them, and the files next to the config.
+    const plain = plainSources(this.root, cfg);
+    const dependency = /(^|\/)(node_modules|target|dist|build|\.[^/]+)(\/|$)/;
+    for (const d of new Set(plain.filter((p) => p.includes("/")).map((p) => p.split("/")[0]))) watchPath(d, (f) => !dependency.test(f) && onCode());
+    if (plain.length) this.watchers.push(watch(this.root, (_e, file) => { if (file && isSource(String(file))) onCode(); }));
+    if (cfg.modulesFile) watchPath(dirname(cfg.modulesFile), (f) => f === basename(cfg.modulesFile!) && onCode());
     watchPath("vibedoc.config.json", () => onCode());
   }
 
@@ -271,7 +279,7 @@ export class Project {
     if (req.method === "GET") {
       if (path === "/docs/roadmap") return send(res, 200, roadmap.overview());
       if (path === "/codemap") return send(res, 200, this.codemapJson());
-      if (path === "/index") return send(res, 200, this.cfg.codemap && this.cfg.index ? browserJson(this.scanIndex()) : { disabled: true });
+      if (path === "/index") return send(res, 200, this.cfg.index ? browserJson(this.scanIndex()) : { disabled: true });
       if (path === "/index/file") return send(res, 200, fileJson(this.root, this.scanIndex(), query.get("path") ?? ""));
       if (path === "/rules") return send(res, 200, { items: rules.all().map(view) });
       if (path === "/features") return send(res, 200, this.featureDoc());

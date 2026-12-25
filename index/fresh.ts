@@ -7,12 +7,14 @@
 // When the described thing changes and the text does not, the text is stale. Text that changed together with
 // its subject counts as updated, so recording (`sync`) never hides staleness. The ledger is committed:
 // <index.dir>/ledger.json, one entry per line so parallel branches merge cleanly.
+import { readText, relative, writeText } from "../files.ts";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { Config } from "../config.ts";
 import { buildModel, globToRegExp, loadModules, type FnNode, type Model } from "../codemap/model.ts";
 import { RuleStore, kindsFor } from "../rules/store.ts";
+import { plainSources } from "./sources.ts";
 
 export const hash = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 10);
 const norm = (s: string) => s.replace(/\r/g, "").replace(/[ \t]+$/gm, "").trim();
@@ -33,7 +35,7 @@ export function ledgerFile(root: string, cfg: Config) {
 
 export function readLedger(root: string, cfg: Config): Ledger {
   const file = ledgerFile(root, cfg);
-  const raw = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+  const raw = existsSync(file) ? JSON.parse(readText(file)) : {};
   return { fns: raw.fns ?? {}, files: raw.files ?? {}, sections: raw.sections ?? {}, skips: raw.skips ?? [] };
 }
 
@@ -45,7 +47,7 @@ export function writeLedger(root: string, cfg: Config, ledger: Ledger) {
   const skips = ledger.skips.length ? `[\n${ledger.skips.map((s) => `    ${JSON.stringify(s)}`).join(",\n")}\n  ]` : "[]";
   const text = `{\n  "version": 1,\n  "fns": ${map(ledger.fns)},\n  "files": ${map(ledger.files)},\n  "sections": ${map(ledger.sections)},\n  "skips": ${skips}\n}\n`;
   mkdirSync(dirname(ledgerFile(root, cfg)), { recursive: true });
-  writeFileSync(ledgerFile(root, cfg), text);
+  writeText(ledgerFile(root, cfg), text);
 }
 
 const pair = (v: string | undefined): [string, string] | null => {
@@ -98,7 +100,7 @@ function readWritten(root: string, cfg: Config): Map<string, { role: string; not
   const dir = join(root, cfg.index!.dir);
   if (!existsSync(dir)) return out;
   for (const name of readdirSync(dir).filter((n) => n.endsWith(".txt") && n !== "INDEX.txt")) {
-    for (const line of readFileSync(join(dir, name), "utf8").split("\n")) {
+    for (const line of readText(join(dir, name)).split("\n")) {
       const m = /^(\S+) \[[^\]]*\] (.*)$/.exec(line);
       if (!m) continue;
       const fields: Record<string, string> = {};
@@ -118,7 +120,7 @@ function moduleRole(root: string, cfg: Config, id: string): string {
   const file = join(root, cfg.featuresDir, `${id}.md`);
   if (!existsSync(file)) return "";
   const para: string[] = [];
-  for (const line of readFileSync(file, "utf8").split("\n")) {
+  for (const line of readText(file).split("\n")) {
     const t = line.trim();
     if (!t) {
       if (para.length) break;
@@ -161,13 +163,14 @@ function filesUnder(root: string, dir: string, out: string[] = []): string[] {
 }
 
 export function scan(root: string, cfg: Config, model = buildModel(root, cfg)): Scan {
-  if (!cfg.index) throw new Error("这个仓库没有启用 AI 索引：在 vibedoc.config.json 里加上 \"index\": {}（需要同时启用 codemap）。");
+  if (!cfg.index) throw new Error("这个仓库没有启用 AI 索引：在 vibedoc.config.json 里加上 \"index\": {}。");
   const ledger = readLedger(root, cfg);
   const sources = new Map<string, string>();
   const source = (path: string) => {
     let text = sources.get(path);
     if (text === undefined) {
-      text = existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : "";
+      // Line endings differ between systems (Git on Windows); the ledger must not.
+      text = existsSync(join(root, path)) ? readText(join(root, path)) : "";
       sources.set(path, text);
     }
     return text;
@@ -253,6 +256,17 @@ export function scan(root: string, cfg: Config, model = buildModel(root, cfg)): 
     });
   }
 
+  // Files the code map does not read, in any language: a line per file, without functions or dependencies.
+  const only = defs.length === 1 && !defs[0].backend.length && !defs[0].frontend.length ? defs[0].id : null;
+  for (const path of plainSources(root, cfg)) {
+    if (entries.has(path)) continue;
+    const mine = written.get(path) ?? { role: "", note: "" };
+    const file = hash(source(path));
+    const text = mine.role || mine.note ? hash(`${mine.role}\n${mine.note}`) : "";
+    const module = shared.get(path) ?? matchers.find((m) => [...m.backend, ...m.frontend].some((re) => re.test(path)))?.id ?? only ?? "platform";
+    entries.set(path, { path, module, layer: "source", role: mine.role, note: mine.note, uses: [], api: [], reads: [], writes: [], defines: [], file, text, state: text ? judge(pair(ledger.files[path]), file, text) : "blank" });
+  }
+
   // Feature, rule, table-request and issue items.
   const kinds = kindsFor(cfg);
   const items: Scan["items"] = new Map();
@@ -278,7 +292,7 @@ export function scan(root: string, cfg: Config, model = buildModel(root, cfg)): 
       const t = key ? model.schema.tables.get(key) : undefined;
       return t ? { ref, kind: "table", target: key!, hash: hash(JSON.stringify(t.columns)) } : { ref, kind: "missing", target: ref, hash: null };
     }
-    if (ref.includes("/") && !ref.includes("::")) {
+    if (!ref.includes("::") && (ref.includes("/") || existsSync(join(root, ref)))) {
       const rel = ref.replace(/\/+$/, "");
       const p = join(root, rel);
       if (!existsSync(p)) return { ref, kind: "missing", target: ref, hash: null };
@@ -299,7 +313,7 @@ export function scan(root: string, cfg: Config, model = buildModel(root, cfg)): 
   for (const dir of [cfg.docs.behavior, ...cfg.docs.contracts]) {
     for (const abs of walk(join(root, dir), skip)) {
       const doc = relative(root, abs);
-      const lines = readFileSync(abs, "utf8").split("\n");
+      const lines = readText(abs).split("\n");
       const seen = new Map<string, number>();
       const heads: { i: number; title: string }[] = [];
       let fence = false;
@@ -449,13 +463,13 @@ export function writeIndex(root: string, cfg: Config, s: Scan): string[] {
     const entries = [...s.entries.values()].filter((e) => e.module === m.id);
     if (!entries.length) continue;
     const file = join(dir, `${m.id}.txt`);
-    writeFileSync(file, [...header(`${m.title}（${m.id}）`), "", ...entries.map(entryLine), ""].join("\n"));
+    writeText(file, [...header(`${m.title}（${m.id}）`), "", ...entries.map(entryLine), ""].join("\n"));
     written.push(relative(root, file));
   }
   const other = [...s.entries.values()].filter((e) => !s.modules.some((m) => m.id === e.module));
   if (other.length) {
     const file = join(dir, "platform.txt");
-    writeFileSync(file, [...header("平台与未归属文件（platform）"), "", ...other.map(entryLine), ""].join("\n"));
+    writeText(file, [...header("平台与未归属文件（platform）"), "", ...other.map(entryLine), ""].join("\n"));
     written.push(relative(root, file));
   }
   const all = counts(s);
@@ -473,7 +487,7 @@ export function writeIndex(root: string, cfg: Config, s: Scan): string[] {
   }
   if (other.length) lines.push(`module platform [平台与未归属] files: ${other.length}`);
   lines.push("");
-  writeFileSync(join(dir, "INDEX.txt"), lines.join("\n"));
+  writeText(join(dir, "INDEX.txt"), lines.join("\n"));
   written.push(relative(root, join(dir, "INDEX.txt")));
   return written;
 }
@@ -558,7 +572,7 @@ export function fileJson(root: string, s: Scan, path: string) {
   return {
     path,
     entry: e,
-    text: readFileSync(join(root, path), "utf8"),
+    text: readText(join(root, path)),
     fns: [...s.fns.values()].filter((f) => f.file === path).sort((a, b) => a.line - b.line)
       .map((f) => ({ id: f.id, key: f.key, line: f.line, endLine: f.endLine, docs: f.docs, state: f.state, confirmed: f.confirmed })),
     sections: s.sections.filter((x) => x.refs.some((r) => refersTo(s, r, path))).map((x) => ({ key: x.key, doc: x.doc, line: x.line, state: x.state })),

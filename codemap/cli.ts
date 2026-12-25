@@ -2,7 +2,8 @@
 //   vibedoc codemap generate      write <outDir>/INDEX.md, <module>/{frontend,api,backend,database,structs}.md, codemap.json
 //   vibedoc codemap fn <query>    print functions whose name or key contains <query>
 //   vibedoc codemap route <query> print routes whose path contains <query>
-import { mkdirSync, writeFileSync } from "node:fs";
+import { writeText } from "../files.ts";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { buildModel, LAYERS, type Model, type FnNode } from "./model.ts";
@@ -36,10 +37,10 @@ function generate() {
   for (const mod of model.modules) {
     const pages = renderModule(model, mod, m);
     mkdirSync(join(out, mod.id), { recursive: true });
-    for (const page of [...LAYERS, "structs"] as const) writeFileSync(join(out, mod.id, `${page}.md`), pages[page]);
+    for (const page of [...LAYERS, "structs"] as const) writeText(join(out, mod.id, `${page}.md`), pages[page]);
   }
-  writeFileSync(join(out, "INDEX.md"), renderIndex(model, m));
-  writeFileSync(join(out, "codemap.json"), JSON.stringify(toJson(model)));
+  writeText(join(out, "INDEX.md"), renderIndex(model, m));
+  writeText(join(out, "codemap.json"), JSON.stringify(toJson(model)));
   const documented = [...model.fns.values()].filter((n) => n.fn.docs).length;
   console.log(
     `codemap: ${model.modules.length} 个模块 × 5 份文档，${model.fns.size} 个函数（${documented} 个有说明），${model.routes.length} 条路由，${model.schema.tables.size} 张表，用时 ${Date.now() - started} ms`,

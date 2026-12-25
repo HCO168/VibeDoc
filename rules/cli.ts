@@ -6,7 +6,8 @@
 //   vibedoc rules start <id>        user approved, implementation in progress
 //   vibedoc rules mark <id> [--impl a,b] [--skip 原因]  implemented (passes the completion gate first, see index/gate.ts)
 //   vibedoc rules refresh           number new rules and refresh badges
-import { relative } from "node:path";
+
+import { relative } from "../files.ts";
 import { execFileSync } from "node:child_process";
 import { RuleStore, STATUS_NAMES, LAYER_NAMES, parseRules, kindsFor, type RuleItem } from "./store.ts";
 import { findRoot, loadConfig } from "../config.ts";

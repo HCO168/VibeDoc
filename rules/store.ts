@@ -6,9 +6,10 @@
 //   <!-- rule:<id> status=... h=... -->   machine state (values URI-encoded; `feature:` for features)
 //   > <!--rule-badge--> ...                visible badge regenerated from the state
 // Tools may only add, change or remove managed lines; `userText` must stay identical.
+import { readText, relative, writeText } from "../files.ts";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { allocateNumbers, withDocumentLock } from "./ids.ts";
 
 export const LAYERS = ["frontend", "api", "backend", "database"] as const;
@@ -266,7 +267,7 @@ export class RuleStore {
     return readdirSync(this.dir).filter((f) => /^[a-z0-9_]+\.md$/.test(f)).map((f) => f.slice(0, -3)).sort();
   }
   read(module: string): string {
-    return existsSync(this.file(module)) ? readFileSync(this.file(module), "utf8") : "";
+    return existsSync(this.file(module)) ? readText(this.file(module)) : "";
   }
   parse(module: string, text = this.read(module)): RuleItem[] {
     return parseRules(module, text, this.kind);
@@ -332,7 +333,7 @@ export class RuleStore {
         if (out === text) return false;
         // An editor does not take the lock and allocating may wait: start over rather than write back old text.
         if (this.read(module) !== text) continue;
-        writeFileSync(this.file(module), out);
+        writeText(this.file(module), out);
         return true;
       }
     });
@@ -359,7 +360,7 @@ export class RuleStore {
           note: extra.note === undefined ? meta.note : extra.note,
         };
       });
-      writeFileSync(this.file(item.module), out);
+      writeText(this.file(item.module), out);
       return this.find(id);
     });
   }
@@ -397,7 +398,7 @@ export class RuleStore {
       const meta: Meta = { id, status: "new", h: null, target, date: today(), impl: [], note: null };
       const block = ["", `### ${cleanTitle}`, metaLine(meta, this.kind), badgeLine(meta, "new", this.kind), "", ...body.trim().split("\n"), ""];
       lines.splice(insertAt, 0, ...block);
-      writeFileSync(this.file(module), lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/\n*$/, "\n"));
+      writeText(this.file(module), lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/\n*$/, "\n"));
       this.refresh(module);
       return this.find(id);
     });
@@ -427,7 +428,7 @@ export class RuleStore {
       }
       const out = writeManaged(clean, module, this.kind, (item) => metas.get(item.headingLine) ?? null);
       mkdirSync(this.dir, { recursive: true });
-      writeFileSync(this.file(module), out);
+      writeText(this.file(module), out);
       this.refresh(module);
       return this.parse(module);
     });
@@ -439,7 +440,7 @@ export class RuleStore {
       const item = this.find(id);
       const lines = this.read(item.module).split("\n");
       lines.splice(item.headingLine, item.endLine - item.headingLine);
-      writeFileSync(this.file(item.module), lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/\n*$/, "\n"));
+      writeText(this.file(item.module), lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/\n*$/, "\n"));
     });
   }
 
@@ -452,7 +453,7 @@ export class RuleStore {
       const managed = lines.slice(item.headingLine + 1, item.endLine).filter((l) => isManaged(l, this.kind));
       const trailing = item.endLine < lines.length ? [""] : [];
       lines.splice(item.headingLine, item.endLine - item.headingLine, `### ${cleanTitle}`, ...managed, "", ...body.trim().split("\n"), ...trailing);
-      writeFileSync(this.file(item.module), lines.join("\n").replace(/\n{3,}/g, "\n\n"));
+      writeText(this.file(item.module), lines.join("\n").replace(/\n{3,}/g, "\n\n"));
       this.refresh(item.module);
       return this.find(id);
     });

@@ -4,7 +4,7 @@
 import type { Config } from "../config.ts";
 import { gateIssues, recordSkip, scan, sync, writeIndex, writeLedger } from "./fresh.ts";
 
-export const gateOn = (cfg: Config) => !!(cfg.codemap && cfg.index?.gate);
+export const gateOn = (cfg: Config) => !!cfg.index?.gate;
 
 // Throws with the list of what to update; returns the skipped issues (recorded) when --skip was given.
 export function checkCompletion(root: string, cfg: Config, ids: string[], impl: string[] | undefined, skip: string | undefined) {

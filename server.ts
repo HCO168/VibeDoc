@@ -10,16 +10,17 @@ import { createServer, type IncomingMessage } from "node:http";
 import { existsSync, readFileSync, realpathSync, watch } from "node:fs";
 import { join, dirname, extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { homedir } from "node:os";
 import { randomBytes } from "node:crypto";
 import { CONFIG_FILE, findRoot, loadConfig } from "./config.ts";
-import { addProject, listProjects, projectIds, registryFile, removeProject } from "./registry.ts";
+import { addProject, listProjects, projectIds, registryFile, removeProject, unsuitable } from "./registry.ts";
 import { spawnSync } from "node:child_process";
 import { runSearch } from "./knowledgeWorker.ts";
 import { Project, send } from "./project.ts";
 import { listBranches, setBoardBranch } from "./board.ts";
 import { loadCatalog, loadPresets } from "./catalog.ts";
 import { skillDir } from "./skill.ts";
-import { WEB_API_VERSION, gate } from "./web.ts";
+import { WEB_API_VERSION, gate, localOnly } from "./web.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const VERSION = JSON.parse(readFileSync(join(here, "package.json"), "utf8")).version as string;
@@ -91,6 +92,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
   const from = gate(req, res, port);
   if (!from) return;
+  if (from === "web" && localOnly(req.method ?? "GET", url.pathname)) return send(res, 403, { error: "增减项目、登记插件和停止服务只能在本机看板或命令行里操作" });
   try {
     if (req.method === "GET" && url.pathname === "/") {
       const html = readFileSync(join(here, "web/index.html"), "utf8").replace("__BOARD_TOKEN__", token);
@@ -123,12 +125,14 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/projects") {
       if (only) return send(res, 409, { error: "只服务单个仓库时不能增加项目" });
       const data = JSON.parse((await readBody(req, 64 * 1024)).toString("utf8") || "{}");
-      const dir = resolve(String(data.path ?? "").trim().replace(/^~(?=\/|$)/, process.env.HOME ?? "~"));
+      const dir = resolve(String(data.path ?? "").trim().replace(/^~(?=[\\/]|$)/, () => homedir()));
       if (!String(data.path ?? "").trim() || !existsSync(dir)) return send(res, 400, { error: "文件夹不存在" });
       if (!existsSync(join(dir, CONFIG_FILE))) {
         if (!data.init) return send(res, 409, { error: "这个文件夹还没有 vibedoc.config.json", needsInit: true });
         if (data.preset !== undefined && (typeof data.preset !== "string" || !/^[a-z][a-z0-9-]*$/.test(data.preset))) return send(res, 400, { error: "项目预设编号无效" });
         if (data.modules !== undefined && (!Array.isArray(data.modules) || data.modules.some((m: unknown) => typeof m !== "string" || !/^[a-z][a-z0-9_]*$/.test(m)))) return send(res, 400, { error: "标准模块编号无效" });
+        const refused = unsuitable(dir);
+        if (refused) return send(res, 400, { error: refused });
         const args = [join(here, `vibedoc${extname(fileURLToPath(import.meta.url))}`), "init", ...(data.name ? ["--name", String(data.name)] : []),
           ...(data.preset ? ["--preset", data.preset] : []), ...(data.modules ? ["--modules", data.modules.join(",")] : []), ...(data.features ? ["--features"] : [])];
         const r = spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8" });

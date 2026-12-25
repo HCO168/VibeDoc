@@ -6,8 +6,9 @@
 //   vibedoc tables set <状态> <id> [<id>...]    set status and record the current text as handled
 //   vibedoc tables refresh                      number new requests and refresh badges
 // 状态：new confirm doing done(已持久化：迁移已写好并合入开发主分支) parked
+import { relative } from "../files.ts";
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { RuleStore, TABLES, TABLE_STATUSES, parseRules, kindsFor, type RuleItem } from "../rules/store.ts";
 import { findRoot, loadConfig } from "../config.ts";

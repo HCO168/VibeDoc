@@ -1,5 +1,6 @@
+import { relative } from "./files.ts";
 import { readFileSync, realpathSync, statSync } from "node:fs";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 
 export type Sources = { manifest?: string; cargo?: string };
 
@@ -8,7 +9,7 @@ function sourceText(root: string, file: string) {
   const base = realpathSync(root);
   const path = realpathSync(resolve(base, file));
   const rel = relative(base, path);
-  if (rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel) || !statSync(path).isFile()) throw new Error();
+  if (rel === ".." || rel.startsWith("../") || isAbsolute(rel) || !statSync(path).isFile()) throw new Error();
   return readFileSync(path, "utf8");
 }
 

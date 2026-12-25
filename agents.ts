@@ -3,7 +3,8 @@
 // the blocks is the project's own and is never touched.
 //   vibedoc agents sync    write or update both blocks
 //   vibedoc agents check   exit 1 when a block is missing or out of date
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readText, writeText } from "./files.ts";
+import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Config } from "./config.ts";
@@ -28,7 +29,8 @@ export function templateVars(cfg: Config, pluginRules = "") {
     ...cfg,
     contracts: cfg.docs.contracts.map((c) => code(`${c}/*`)).join(" and "),
     contractsList: cfg.docs.contracts.map((c) => code(`${c}/`)).join("、"),
-    git: { ...cfg.git, integration: promotion[0], release: promotion[promotion.length - 1], chain: promotion.map(code).join(" → ") },
+    git: { ...cfg.git, integration: promotion[0], release: promotion[promotion.length - 1], chain: promotion.map(code).join(" → "), // Configs from before `autoMerge` keep their rule text word for word.
+      chained: promotion.length > 1 || cfg.git.autoMerge, single: promotion.length === 1 && !cfg.git.autoMerge, manualMerge: !cfg.git.autoMerge },
     modulesSource: cfg.modulesFile ? code(cfg.modulesFile) : "the `modules` of `vibedoc.config.json`",
     pluginRules,
   };
@@ -43,7 +45,7 @@ const end = (key: string) => `<!-- vibedoc:${key}:end -->`;
 const blockRe = (key: string) => new RegExp(`<!-- vibedoc:${key}:begin[^\\n]*-->\\n[\\s\\S]*?<!-- vibedoc:${key}:end -->`);
 
 function renderBlock(key: string, template: string, cfg: Config, pluginRules: string): string {
-  const body = renderTemplate(readFileSync(join(here, "templates/agents", template), "utf8"), templateVars(cfg, pluginRules)).trim();
+  const body = renderTemplate(readText(join(here, "templates/agents", template)), templateVars(cfg, pluginRules)).trim();
   return `${begin(key)}\n${body}\n${end(key)}`;
 }
 
@@ -59,16 +61,16 @@ export function syncAgents(root: string, cfg: Config, write: boolean, pluginRule
     if (!existsSync(path)) {
       if (write) {
         mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, `${title(cfg)}\n\n${block}\n\n## 本项目专属规则\n\n（在这里写本项目特有的规则；上面的区块由 \`vibedoc agents sync\` 维护。）\n`);
+        writeText(path, `${title(cfg)}\n\n${block}\n\n## 本项目专属规则\n\n（在这里写本项目特有的规则；上面的区块由 \`vibedoc agents sync\` 维护。）\n`);
       }
       return { file: rel, state: write ? "created" : "missing" };
     }
-    const text = readFileSync(path, "utf8");
+    const text = readText(path);
     const re = blockRe(key);
     if (re.test(text)) {
       const next = text.replace(re, () => block);
       if (next === text) return { file: rel, state: "unchanged" };
-      if (write) writeFileSync(path, next);
+      if (write) writeText(path, next);
       return { file: rel, state: write ? "updated" : "stale" };
     }
     // An existing file without the block: put it right after the first heading.
@@ -76,7 +78,7 @@ export function syncAgents(root: string, cfg: Config, write: boolean, pluginRule
       const lines = text.split("\n");
       const at = lines.findIndex((l) => /^#\s/.test(l));
       lines.splice(at < 0 ? 0 : at + 1, 0, ...(at < 0 ? [block, ""] : ["", block]));
-      writeFileSync(path, lines.join("\n"));
+      writeText(path, lines.join("\n"));
     }
     return { file: rel, state: write ? "inserted" : "missing" };
   });

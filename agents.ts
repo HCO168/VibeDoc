@@ -3,6 +3,7 @@
 // the blocks is the project's own and is never touched.
 //   vibedoc agents sync    write or update both blocks
 //   vibedoc agents check   exit 1 when a block is missing or out of date
+import { templateFile, tr } from "./i18n.ts";
 import { readText, writeText } from "./files.ts";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -28,7 +29,7 @@ export function templateVars(cfg: Config, pluginRules = "") {
   return {
     ...cfg,
     contracts: cfg.docs.contracts.map((c) => code(`${c}/*`)).join(" and "),
-    contractsList: cfg.docs.contracts.map((c) => code(`${c}/`)).join("、"),
+    contractsList: cfg.docs.contracts.map((c) => code(`${c}/`)).join(tr("、")),
     git: { ...cfg.git, integration: promotion[0], release: promotion[promotion.length - 1], chain: promotion.map(code).join(" → "), // Configs from before `autoMerge` keep their rule text word for word.
       chained: promotion.length > 1 || cfg.git.autoMerge, single: promotion.length === 1 && !cfg.git.autoMerge, manualMerge: !cfg.git.autoMerge },
     modulesSource: cfg.modulesFile ? code(cfg.modulesFile) : "the `modules` of `vibedoc.config.json`",
@@ -37,15 +38,15 @@ export function templateVars(cfg: Config, pluginRules = "") {
 }
 
 const BLOCKS = [
-  { key: "rules", template: "root.md", file: (_cfg: Config) => "AGENTS.md", title: (cfg: Config) => `# ${cfg.name} AI 开发规则` },
-  { key: "docs", template: "docs.md", file: (cfg: Config) => `${cfg.docs.root}/AGENTS.md`, title: (_cfg: Config) => "# 文档局部规则" },
+  { key: "rules", template: "root.md", file: (_cfg: Config) => "AGENTS.md", title: (cfg: Config) => tr`# ${cfg.name} AI 开发规则` },
+  { key: "docs", template: "docs.md", file: (cfg: Config) => `${cfg.docs.root}/AGENTS.md`, title: (_cfg: Config) => tr("# 文档局部规则") },
 ];
-const begin = (key: string) => `<!-- vibedoc:${key}:begin — 由 \`vibedoc agents sync\` 按 VibeDoc 模板生成；要改通用规则请改模板，本项目专属规则写在区块外 -->`;
+const begin = (key: string) => tr`<!-- vibedoc:${key}:begin — 由 \`vibedoc agents sync\` 按 VibeDoc 模板生成；要改通用规则请改模板，本项目专属规则写在区块外 -->`;
 const end = (key: string) => `<!-- vibedoc:${key}:end -->`;
 const blockRe = (key: string) => new RegExp(`<!-- vibedoc:${key}:begin[^\\n]*-->\\n[\\s\\S]*?<!-- vibedoc:${key}:end -->`);
 
 function renderBlock(key: string, template: string, cfg: Config, pluginRules: string): string {
-  const body = renderTemplate(readText(join(here, "templates/agents", template)), templateVars(cfg, pluginRules)).trim();
+  const body = renderTemplate(readText(templateFile(`agents/${template}`)), templateVars(cfg, pluginRules)).trim();
   return `${begin(key)}\n${body}\n${end(key)}`;
 }
 
@@ -61,7 +62,7 @@ export function syncAgents(root: string, cfg: Config, write: boolean, pluginRule
     if (!existsSync(path)) {
       if (write) {
         mkdirSync(dirname(path), { recursive: true });
-        writeText(path, `${title(cfg)}\n\n${block}\n\n## 本项目专属规则\n\n（在这里写本项目特有的规则；上面的区块由 \`vibedoc agents sync\` 维护。）\n`);
+        writeText(path, tr`${title(cfg)}\n\n${block}\n\n## 本项目专属规则\n\n（在这里写本项目特有的规则；上面的区块由 \`vibedoc agents sync\` 维护。）\n`);
       }
       return { file: rel, state: write ? "created" : "missing" };
     }

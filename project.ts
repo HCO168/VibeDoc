@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts";
 import { posix, relative } from "./files.ts";
 import { moduleMetadata } from "./modulemeta.ts";
 // One repository served by VibeDoc: its config, rule/feature/table stores, the rest of the document system,
@@ -8,7 +9,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { decision } from "./knowledge.ts";
 import { buildModel, loadModules } from "./codemap/model.ts";
 import { toJson } from "./codemap/json.ts";
-import { RuleStore, LAYERS, ISSUE_TYPES, outline, editableText, versionOf, kindsFor, type DocKind, type Layer, type RuleItem } from "./rules/store.ts";
+import { RuleStore, LAYERS, issueSection, issueType, outline, editableText, versionOf, kindsFor, type DocKind, type Layer, type RuleItem } from "./rules/store.ts";
 import { specOf, normalize, formatSpec, toSql } from "./tables/spec.ts";
 import { Roadmap } from "./docs/roadmap.ts";
 import { DocSystem } from "./docs/store.ts";
@@ -116,7 +117,7 @@ export class Project {
     this.pluginWatchers = [];
     this.plugins = plugins;
     this.pluginErrors = errors;
-    for (const e of errors) console.error(`vibedoc: ${this.id}: 插件加载失败：${e}`);
+    for (const e of errors) console.error(tr`vibedoc: ${this.id}: 插件加载失败：${e}`);
     for (const { plugin } of plugins) {
       for (const rel of plugin.watch ?? []) {
         const abs = join(this.root, rel);
@@ -168,7 +169,7 @@ export class Project {
   }
 
   private scanIndex(): Scan {
-    if (!this.cfg.index) throw Object.assign(new Error("这个项目没有启用 AI 索引"), { status: 404 });
+    if (!this.cfg.index) throw Object.assign(new Error(tr("这个项目没有启用 AI 索引")), { status: 404 });
     return (this.indexScan ??= scan(this.root, this.cfg, this.codeModel()));
   }
 
@@ -269,7 +270,7 @@ export class Project {
       return;
     }
     if (req.method !== "GET") {
-      if (this.board && !this.board.writable) return send(res, 409, { error: `看板正在只读查看 ${this.board.branch}，切回可写的分支后再改` });
+      if (this.board && !this.board.writable) return send(res, 409, { error: tr`看板正在只读查看 ${this.board.branch}，切回可写的分支后再改` });
       // Whatever the request wrote is committed on the shown branch and pushed (board.ts).
       res.on("finish", () => { if (res.statusCode < 300) this.board?.changed(); });
     }
@@ -284,7 +285,7 @@ export class Project {
       if (path === "/rules") return send(res, 200, { items: rules.all().map(view) });
       if (path === "/features") return send(res, 200, this.featureDoc());
       if (path === "/tables") return send(res, 200, { items: tables.all().map(tableView) });
-      if (path === "/issues") return send(res, 200, { items: issues.all().map(view) });
+      if (path === "/issues") return send(res, 200, { items: issues.all().map((r) => ({ ...view(r), type: issueType(r.section) })) });
       if (path === "/docs") return send(res, 200, docs.overview());
       if (path === "/docs/changelogs") return send(res, 200, { items: docs.changelogs(Number(query.get("limit") ?? 400)) });
       if (path === "/docs/file") {
@@ -294,7 +295,7 @@ export class Project {
       if (path === "/docs/raw") {
         const abs = docs.safePath(query.get("path") ?? "");
         const type = MEDIA[extname(abs).toLowerCase()];
-        if (!type || !existsSync(abs)) return send(res, 404, { error: "文件不存在" });
+        if (!type || !existsSync(abs)) return send(res, 404, { error: tr("文件不存在") });
         res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'" });
         return void res.end(readFileSync(abs));
       }
@@ -336,7 +337,7 @@ export class Project {
     }
     // ---------- documents ----------
     if (path === "/docs/roadmap" && (req.method === "POST" || req.method === "PUT")) {
-      if (req.method === "PUT" && typeof data.version !== "string") return send(res, 400, { error: "缺少里程碑版本，请重新打开编辑面板" });
+      if (req.method === "PUT" && typeof data.version !== "string") return send(res, 400, { error: tr("缺少里程碑版本，请重新打开编辑面板") });
       const item = roadmap.save(String(data.id ?? ""), data, req.method === "PUT" ? data.version : undefined);
       return done("docs", req.method === "PUT" ? 200 : 201, { id: item.id });
     }
@@ -357,7 +358,7 @@ export class Project {
     if (req.method === "POST" && path === "/docs/requests") return done("docs", 201, { path: docs.saveRequest(String(data.name ?? ""), String(data.text ?? "")) });
     if (req.method === "POST" && path === "/docs/sketches") return done("docs", 201, { path: docs.saveSketch(query.get("name") ?? "", data as Buffer) });
     if (req.method === "POST" && path === "/docs/todo/move") {
-      if (typeof data.version !== "string") return send(res, 400, { error: "缺少待办版本，请刷新后重试" });
+      if (typeof data.version !== "string") return send(res, 400, { error: tr("缺少待办版本，请刷新后重试") });
       docs.moveTodo(String(data.from ?? ""), Number(data.number), String(data.to ?? ""), String(data.evidence ?? ""), data.version);
       return done("docs", 200, { success: true });
     }
@@ -367,26 +368,26 @@ export class Project {
     }
     // ---------- rules ----------
     if (req.method === "POST" && path === "/rules") {
-      if (!known(data.module)) return send(res, 400, { error: "未知模块" });
-      if (!(LAYERS as readonly string[]).includes(data.layer)) return send(res, 400, { error: "未知层" });
+      if (!known(data.module)) return send(res, 400, { error: tr("未知模块") });
+      if (!(LAYERS as readonly string[]).includes(data.layer)) return send(res, 400, { error: tr("未知层") });
       return done("rules", 201, view(rules.add(data.module, data.layer as Layer, String(data.title ?? ""), String(data.body ?? ""), data.target ? String(data.target) : null)));
     }
     // ---------- features ----------
     if (req.method === "POST" && path === "/features") {
-      if (!known(data.module)) return send(res, 400, { error: "未知模块" });
+      if (!known(data.module)) return send(res, 400, { error: tr("未知模块") });
       return done("features", 201, view(features.add(data.module, String(data.section ?? ""), String(data.title ?? ""), String(data.body ?? ""), null)));
     }
     const docPut = /^\/features\/doc\/([a-z0-9_]+)$/.exec(path);
     if (req.method === "PUT" && docPut) {
-      if (!known(docPut[1])) return send(res, 400, { error: "未知模块" });
+      if (!known(docPut[1])) return send(res, 400, { error: tr("未知模块") });
       features.replaceText(docPut[1], String(data.text ?? ""), String(data.version ?? ""));
       return done("features", 200, { success: true });
     }
     // ---------- issues: the type picks the `##` section ----------
     if (req.method === "POST" && path === "/issues") {
-      if (!known(data.module)) return send(res, 400, { error: "未知模块" });
-      const section = ISSUE_TYPES[String(data.type)];
-      if (!section) return send(res, 400, { error: "类型只能是缺陷或改进" });
+      if (!known(data.module)) return send(res, 400, { error: tr("未知模块") });
+      const section = ["bug", "improvement"].includes(data.type) ? issueSection(data.type) : null;
+      if (!section) return send(res, 400, { error: tr("类型只能是缺陷或改进") });
       return done("issues", 201, view(issues.add(data.module, section, String(data.title ?? ""), String(data.body ?? ""), null)));
     }
     // ---------- table requests: the board sends a structured spec and the server writes the Markdown ----------
@@ -409,7 +410,7 @@ export class Project {
     }
     if (req.method === "DELETE" && tableEdit) {
       const current = tables.find(tableEdit[1]);
-      if (!["new", "parked"].includes(current.effective)) return send(res, 409, { error: "AI 已经处理过这条，不能删除；不需要了可以搁置" });
+      if (!["new", "parked"].includes(current.effective)) return send(res, 409, { error: tr("AI 已经处理过这条，不能删除；不需要了可以搁置") });
       tables.remove(tableEdit[1]);
       return done("tables", 200, { success: true });
     }
@@ -423,7 +424,7 @@ export class Project {
     if (req.method === "POST" && move) {
       const s = move[1] === "rules" ? rules : move[1] === "features" ? features : move[1] === "issues" ? issues : tables;
       const current = s.find(move[2]);
-      if (!HUMAN_MOVES[current.effective]?.includes(data.status)) return send(res, 409, { error: "这个状态需要由 AI 设置" });
+      if (!HUMAN_MOVES[current.effective]?.includes(data.status)) return send(res, 409, { error: tr("这个状态需要由 AI 设置") });
       const item = s.setStatus(move[2], data.status);
       return done(move[1], 200, move[1] === "tables" ? tableView(item) : view(item));
     }
@@ -433,14 +434,14 @@ export class Project {
   // /plugins/<name>/client.js serves the plugin's browser script; other routes go to its get/post handlers.
   private handlePlugin(req: IncomingMessage, res: ServerResponse, name: string, route: string, query: URLSearchParams, data: any) {
     const loaded = this.plugins.find((p) => p.plugin.name === name);
-    if (!loaded) return send(res, 404, { error: `没有插件 ${name}` });
+    if (!loaded) return send(res, 404, { error: tr`没有插件 ${name}` });
     const { plugin, dir } = loaded;
     if (req.method === "GET" && route === "client.js") {
-      if (!plugin.client) return send(res, 404, { error: "这个插件没有页面" });
+      if (!plugin.client) return send(res, 404, { error: tr("这个插件没有页面") });
       return send(res, 200, readFileSync(join(dir, plugin.client), "utf8"), "text/javascript; charset=utf-8");
     }
     const handler = req.method === "GET" ? plugin.get?.[route] : req.method === "POST" ? plugin.post?.[route] : undefined;
-    if (!handler) return send(res, 404, { error: `插件 ${name} 没有 ${req.method} ${route}` });
+    if (!handler) return send(res, 404, { error: tr`插件 ${name} 没有 ${req.method} ${route}` });
     Promise.resolve()
       .then(() => handler(req.method === "GET" ? query : data, this.ctx(name)))
       .then((result) => send(res, 200, result ?? { success: true }))

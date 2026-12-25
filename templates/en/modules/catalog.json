@@ -1,0 +1,593 @@
+{
+  "groups": [
+    {
+      "id": "general",
+      "title": "General",
+      "modules": [
+        {
+          "id": "core",
+          "title": "Overview and releases",
+          "description": "What the product is, who it is for, versions and how it is released.",
+          "features": [
+            {
+              "title": "Positioning",
+              "body": "One sentence on what the product does, who it is for and how it differs from similar products."
+            },
+            {
+              "title": "Versions and releases",
+              "body": "How and how often development, test and production are released."
+            }
+          ]
+        },
+        {
+          "id": "ui",
+          "title": "Interface",
+          "description": "Overall look, navigation, themes and languages.",
+          "features": [
+            {
+              "title": "Navigation",
+              "body": "The main pages and how they lead to each other."
+            },
+            {
+              "title": "Themes",
+              "body": "Light, dark and following the system."
+            },
+            {
+              "title": "Languages",
+              "body": "Which interface languages are supported and how to switch."
+            }
+          ]
+        },
+        {
+          "id": "platform",
+          "title": "Shared site framework",
+          "description": "What all products share: domains and routing, navigation, errors, paging, static files, privacy policy.",
+          "features": [
+            {
+              "title": "Shared navigation",
+              "body": "The top bar, account menu and app switcher used on every page."
+            },
+            {
+              "title": "Error messages",
+              "body": "The backend returns errors that can be parsed; the frontend turns them into messages users understand, without internal details."
+            },
+            {
+              "title": "Bounded lists",
+              "body": "Long lists are paged, with a limit per page."
+            },
+            {
+              "title": "Privacy policy",
+              "body": "Which data is collected, where it is stored and how to delete it."
+            }
+          ]
+        },
+        {
+          "id": "quality",
+          "title": "Testing and acceptance",
+          "description": "Acceptance criteria, test environments and checks before a release.",
+          "features": [
+            {
+              "title": "Acceptance scenarios",
+              "body": "Reproducible steps and expected results for the main flows, important failures and edge cases."
+            },
+            {
+              "title": "Regression and release gates",
+              "body": "The automatic and manual checks that must pass, with their results and what was postponed."
+            }
+          ]
+        },
+        {
+          "id": "operations",
+          "title": "Deployment and operations",
+          "description": "Environment configuration, observability, backup and rollback.",
+          "features": [
+            {
+              "title": "Deployment and rollback",
+              "body": "Differences between environments, checks after a release, when to roll back and how to recover."
+            },
+            {
+              "title": "Incident response",
+              "body": "Important alerts, where to start looking, backup checks and recovery drills."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "web",
+      "title": "Web apps",
+      "modules": [
+        {
+          "id": "auth",
+          "title": "Accounts and security",
+          "description": "Sign-up, sign-in, sessions, password reset, verification methods and account security.",
+          "features": [
+            {
+              "title": "Sign-up",
+              "body": "Verify the email address first, then choose a username and password."
+            },
+            {
+              "title": "Sign-in and sessions",
+              "body": "Sign in with username or email and password; the session is kept in a secure cookie sent only to the API."
+            },
+            {
+              "title": "Third-party sign-in",
+              "body": "Sign in with Google, Apple and others, which can be linked to an existing account."
+            },
+            {
+              "title": "Password reset",
+              "body": "Reset the password through a verified email address, with one message that does not reveal whether it is registered."
+            },
+            {
+              "title": "Verification methods",
+              "body": "Add and remove email addresses and third-party accounts; at least one verified method always remains."
+            },
+            {
+              "title": "Abuse protection",
+              "body": "Sign-in, verification codes and similar endpoints are rate limited by IP and account."
+            }
+          ]
+        },
+        {
+          "id": "profile",
+          "title": "Profile",
+          "description": "Private details, the public profile, avatar and user page.",
+          "features": [
+            {
+              "title": "Personal details",
+              "body": "Data only the user and the platform see, such as name and phone number."
+            },
+            {
+              "title": "Public profile",
+              "body": "The display name and bio everyone can see."
+            },
+            {
+              "title": "Avatar",
+              "body": "Upload, replace and delete the avatar."
+            },
+            {
+              "title": "User page",
+              "body": "A public page for each user."
+            }
+          ]
+        },
+        {
+          "id": "settings",
+          "title": "Settings",
+          "description": "Preferences kept per account and synced between devices, and the account center.",
+          "features": [
+            {
+              "title": "Preferences",
+              "body": "Language, theme and other preferences are kept per account and synced between devices."
+            },
+            {
+              "title": "Account deletion",
+              "body": "After a request the service stops, and the data is deleted in the end."
+            }
+          ]
+        },
+        {
+          "id": "notifications",
+          "title": "Notifications",
+          "description": "In-app notifications: list, unread count, read state and categories.",
+          "features": [
+            {
+              "title": "List and read state",
+              "body": "Newest first, paged; mark one or all as read."
+            },
+            {
+              "title": "Unread reminder",
+              "body": "The navigation bar shows the unread count and the latest few."
+            },
+            {
+              "title": "Categories",
+              "body": "View by account, service status and feature."
+            }
+          ]
+        },
+        {
+          "id": "mail",
+          "title": "Messages",
+          "description": "Conversations between users and the platform inside the site, without external email.",
+          "features": [
+            {
+              "title": "Inbox",
+              "body": "Sorted by the latest message, with unread marks."
+            },
+            {
+              "title": "Replies",
+              "body": "Users can keep replying in the same conversation."
+            }
+          ]
+        },
+        {
+          "id": "support",
+          "title": "Support and feedback",
+          "description": "Where users give feedback, how it is handled, and public policy pages.",
+          "features": [
+            {
+              "title": "Send feedback",
+              "body": "Signed-in users and guests can report problems and ideas; guests leave an email address for the reply."
+            },
+            {
+              "title": "Handle feedback",
+              "body": "Administrators read, handle and answer feedback, and the user is notified."
+            },
+            {
+              "title": "Help articles",
+              "body": "Frequent questions and instructions."
+            }
+          ]
+        },
+        {
+          "id": "admin",
+          "title": "Administration",
+          "description": "A separate admin console: roles and permissions, users, monitoring.",
+          "features": [
+            {
+              "title": "Roles and permissions",
+              "body": "Every admin ability is its own permission; administrators see and use only what they were granted."
+            },
+            {
+              "title": "User management",
+              "body": "View and manage users within the granted permissions."
+            },
+            {
+              "title": "Monitoring and rate limits",
+              "body": "Request and error statistics, and rate limit settings."
+            }
+          ]
+        },
+        {
+          "id": "files",
+          "title": "Files and storage",
+          "description": "Upload, download, folders, sharing, preview and quotas.",
+          "features": [
+            {
+              "title": "Upload and download",
+              "body": "Large files are uploaded in parts, with space reserved from the quota."
+            },
+            {
+              "title": "Folders and trash",
+              "body": "A folder tree, moving and renaming; deleted files go to the trash first."
+            },
+            {
+              "title": "Sharing",
+              "body": "Share with an account or create a public link, for viewing or editing."
+            },
+            {
+              "title": "Preview",
+              "body": "Images, audio, video, PDF and text open online."
+            }
+          ]
+        },
+        {
+          "id": "chat",
+          "title": "Chat",
+          "description": "Friends, direct and group chats, live messages and read state.",
+          "features": [
+            {
+              "title": "Friends",
+              "body": "Find and add friends by exact username or email address."
+            },
+            {
+              "title": "Direct and group chats",
+              "body": "Text, images and files."
+            },
+            {
+              "title": "Live updates and reconnecting",
+              "body": "New messages arrive at once, and missed ones are filled in after a disconnection."
+            },
+            {
+              "title": "Read and unread",
+              "body": "Each conversation remembers how far it was read; the list shows unread counts."
+            }
+          ]
+        },
+        {
+          "id": "calendar",
+          "title": "Calendar",
+          "description": "Calendars by category, events, repetition and time zones, sharing.",
+          "features": [
+            {
+              "title": "Calendars and events",
+              "body": "Several calendars; create, change and delete events."
+            },
+            {
+              "title": "Time zones and repetition",
+              "body": "Stored in local time with the time zone; repeat daily, weekly, monthly or yearly."
+            },
+            {
+              "title": "Sharing",
+              "body": "Share a calendar with friends, read-only."
+            }
+          ]
+        },
+        {
+          "id": "content",
+          "title": "Publishing",
+          "description": "Writing, publishing, searching and public pages for articles or posts.",
+          "features": [
+            {
+              "title": "Write and publish",
+              "body": "Edit in Markdown; published content is public."
+            },
+            {
+              "title": "Search",
+              "body": "Search public content by title and text."
+            },
+            {
+              "title": "Public pages and search engines",
+              "body": "Permanent links, server rendering and a sitemap."
+            }
+          ]
+        },
+        {
+          "id": "links",
+          "title": "Short links",
+          "description": "Create, manage and revoke short links within a quota.",
+          "features": [
+            {
+              "title": "Create short links",
+              "body": "Turn a public address into a random short link."
+            },
+            {
+              "title": "Manage and revoke",
+              "body": "See your own links; a revoked link stops redirecting at once."
+            }
+          ]
+        },
+        {
+          "id": "discovery",
+          "title": "Search and discovery",
+          "description": "Search, indexing and link previews.",
+          "features": [
+            {
+              "title": "Search and empty results",
+              "body": "What can be searched, filters, ordering, and what is shown when nothing matches."
+            },
+            {
+              "title": "Indexing and sharing",
+              "body": "Check page titles, canonical links, the sitemap and social previews."
+            }
+          ]
+        },
+        {
+          "id": "accessibility",
+          "title": "Responsive design and accessibility",
+          "description": "Use with a keyboard, assistive technology and different devices.",
+          "features": [
+            {
+              "title": "Keyboard and reading order",
+              "body": "Check keyboard use, focus and correct semantics in the main flows."
+            },
+            {
+              "title": "Screens and slow networks",
+              "body": "Check narrow screens, large text, loading and retry after failure."
+            }
+          ]
+        },
+        {
+          "id": "commerce",
+          "title": "Products and orders",
+          "description": "Catalog, cart, stock, orders and refunds.",
+          "features": [
+            {
+              "title": "Shopping and stock",
+              "body": "Define variants, available quantity, price changes and cart conflicts."
+            },
+            {
+              "title": "Orders and after-sales",
+              "body": "Define order statuses, cancellation and refunds, and where order problems are handled."
+            }
+          ]
+        },
+        {
+          "id": "payments",
+          "title": "Payments and subscriptions",
+          "description": "Payments, invoices, subscription status and reconciliation.",
+          "features": [
+            {
+              "title": "Payment results",
+              "body": "Success, failure, cancellation and delayed results, without booking a payment twice."
+            },
+            {
+              "title": "Renewals and reconciliation",
+              "body": "Invoices, renewals, refunds and how accounts are reconciled."
+            }
+          ]
+        },
+        {
+          "id": "community",
+          "title": "Community and moderation",
+          "description": "Discussions, reports and content review.",
+          "features": [
+            {
+              "title": "Discussions",
+              "body": "Topics, comments, who may edit, and subscriptions."
+            },
+            {
+              "title": "Reports and review",
+              "body": "Where to report, who reviews, notifications and appeals."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "game",
+      "title": "Games",
+      "modules": [
+        {
+          "id": "gameplay",
+          "title": "Core gameplay",
+          "description": "The player's main loop: goals, actions, winning and losing.",
+          "features": [
+            {
+              "title": "Core loop",
+              "body": "What the player does again and again in a session, and the feedback for it."
+            },
+            {
+              "title": "Winning and goals",
+              "body": "What counts as winning and losing, and the long-term goal."
+            }
+          ]
+        },
+        {
+          "id": "world",
+          "title": "World and map",
+          "description": "Map, scenes, camera and exploration.",
+          "features": [
+            {
+              "title": "Map",
+              "body": "Its structure, scale and how it is generated."
+            },
+            {
+              "title": "Camera",
+              "body": "View, zoom and following."
+            }
+          ]
+        },
+        {
+          "id": "economy",
+          "title": "Economy and resources",
+          "description": "Production, use and balance of resources.",
+          "features": [
+            {
+              "title": "Resources",
+              "body": "Which there are, where they come from and what they are for."
+            },
+            {
+              "title": "Balance",
+              "body": "The pace of production and use, without inflation or dead ends."
+            }
+          ]
+        },
+        {
+          "id": "progression",
+          "title": "Progression",
+          "description": "Levels, unlocks, technology and saved games.",
+          "features": [
+            {
+              "title": "Growth",
+              "body": "The order of levels, promotions or unlocks."
+            },
+            {
+              "title": "Technology tree",
+              "body": "What can be researched, and what it requires."
+            },
+            {
+              "title": "Saved games",
+              "body": "Saving and loading progress."
+            }
+          ]
+        },
+        {
+          "id": "controls",
+          "title": "Controls and player interface",
+          "description": "Input, HUD, menus, volume and accessibility.",
+          "features": [
+            {
+              "title": "Input and settings",
+              "body": "Keyboard and mouse, gamepad or touch, key bindings and sensitivity."
+            },
+            {
+              "title": "HUD and accessibility",
+              "body": "Pausing, order of information, subtitles and color settings."
+            }
+          ]
+        },
+        {
+          "id": "assets",
+          "title": "Art and audio",
+          "description": "Asset standards, import, licenses and budgets.",
+          "features": [
+            {
+              "title": "Asset pipeline",
+              "body": "Names, source files, import settings and delivery formats."
+            },
+            {
+              "title": "Resource budget",
+              "body": "Size, memory and license checks for textures, models and audio."
+            }
+          ]
+        },
+        {
+          "id": "playtest",
+          "title": "Playtests and performance",
+          "description": "Playtest records, devices covered, frame rate and stability.",
+          "features": [
+            {
+              "title": "Playtest feedback",
+              "body": "The goal of the test, reproducible steps and how feedback is collected."
+            },
+            {
+              "title": "Performance baseline",
+              "body": "Target devices, frame rate, loading time and behavior over long sessions."
+            }
+          ]
+        },
+        {
+          "id": "multiplayer",
+          "title": "Multiplayer",
+          "description": "Lobby, joining, synchronization and reconnecting.",
+          "features": [
+            {
+              "title": "Lobby and sessions",
+              "body": "Creating, joining, matching and leaving."
+            },
+            {
+              "title": "Synchronization and reconnecting",
+              "body": "Test latency, recovery after a disconnection, the host leaving, and fairness."
+            }
+          ]
+        },
+        {
+          "id": "levels",
+          "title": "Levels and content",
+          "description": "Goals, difficulty, events and tutorials.",
+          "features": [
+            {
+              "title": "Levels and tutorial",
+              "body": "How players learn the goal, finish and retry."
+            },
+            {
+              "title": "Difficulty and amount of content",
+              "body": "How difficulty rises, and how much content can be delivered."
+            }
+          ]
+        },
+        {
+          "id": "simulation",
+          "title": "Simulation and production networks",
+          "description": "Simulated time, interacting systems, logistics and load.",
+          "features": [
+            {
+              "title": "Simulation rules",
+              "body": "How time advances, resources are converted, systems depend on each other and pausing works."
+            },
+            {
+              "title": "Bottlenecks and scale",
+              "body": "Show bottlenecks and measure performance with many entities."
+            }
+          ]
+        },
+        {
+          "id": "release_game",
+          "title": "Builds and distribution",
+          "description": "Target platforms, packaging, saved-game compatibility and release preparation.",
+          "features": [
+            {
+              "title": "Build matrix",
+              "body": "How each platform, device, control method and test build is checked."
+            },
+            {
+              "title": "Distribution and saved games",
+              "body": "Store requirements, migration of saved games and recovery from failures."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

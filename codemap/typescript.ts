@@ -1,4 +1,5 @@
 // TypeScript 编译器只解析源码和类型，不加载被分析项目的插件或运行项目代码。
+import { tr } from "../i18n.ts";
 import { relative } from "../files.ts";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -80,7 +81,7 @@ export function analyzeTypeScript(root: string, files: Map<string, Source>, conf
           const id = file + "::<module>";
           init = {
             id, key: id, crate: "", modPath: file, file, ...source, language: "typescript", sites: [],
-            fn: { name: "<module>", signature: "模块初始化", line: 1, endLine: lineAt(sf.end), docs: "", vis: "private",
+            fn: { name: "<module>", signature: tr("模块初始化"), line: 1, endLine: lineAt(sf.end), docs: "", vis: "private",
               implType: null, calls: [], sql: [], routes: [], isTest: false },
             sharedWith: [], callers: new Set(), callees: new Set(), tables: new Map(), sqlFunctions: new Set(), handlerOf: [], backends: [],
           };

@@ -328,7 +328,7 @@ export function parseRust(src: string): RustFile {
       if (tk.t === "." && at(k + 1).t === "route" && at(k + 2).t === "(") {
         const argsEnd = close(k + 2);
         const first = at(k + 3);
-        const path = first.k === "s" ? first.v ?? "" : first.k === "id" ? out.consts.get(first.t) ?? `<${first.t}>` : "<动态路径>";
+        const path = first.k === "s" ? first.v ?? "" : first.k === "id" ? out.consts.get(first.t) ?? `<${first.t}>` : tr("<动态路径>");
         const reg: RouteReg = { path, methods: [], line: tk.line };
         for (let q = k + 4; q < argsEnd; q++) {
           const m = toks[q];
@@ -585,4 +585,4 @@ export function parseRust(src: string): RustFile {
 
   walk(0, toks.length, null, false);
   return out;
-}
+}import { tr } from "../i18n.ts";

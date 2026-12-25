@@ -1,10 +1,13 @@
 # VibeDoc
 
-给「和 AI 一起写代码」的项目用的一整套项目管理系统：一份统一的 **AI 协作规则**、一套**文档目录约定**、给 AI 用的**命令**，和一个同时管理多个项目的本地**看板**。你用自然语言写规则、功能文档、需求、表变更和对问题的答复；AI 按约定的流程读取、出计划、实现、记录变更并标注状态。TypeScript、Rust 及混合项目还能画出**代码地图**和**关系图**。
+[English](README.en.md)
+
+给「和 AI 一起写代码」的项目用的一整套项目管理系统：一份统一的 **AI 协作规则**、一套**文档目录约定**、给 AI 用的**命令**，和一个同时管理多个项目的本地**看板**。你用自然语言写规则、功能文档、需求、表变更和对问题的答复；AI 按约定的流程读取、出计划、实现、记录变更并标注状态。任何语言的项目都能检测「代码改了、说明没改」；TypeScript、Rust 及混合项目还能精确到函数，并画出**代码地图**和**关系图**。
 
 - 一个仓库一份配置（`vibedoc.config.json`），所有文档都是仓库里的 Markdown 文件，随代码一起提交。
 - 一个看板服务管理本机所有登记过的项目，页面顶部切换。
 - 纯本地：只监听 `127.0.0.1`，写操作需要每次启动生成的令牌。
+- macOS、Linux 和 Windows 都能用，看板、命令、规则和文档模板有中文和英文。
 - 要求 Node.js 23.6 或更高版本（原生运行 TypeScript），TypeScript 编译器是标准依赖。
 
 > **致 AI 助手（Note for AI assistants）**
@@ -45,11 +48,11 @@
 - **项目管理**：总览按「定义范围 → 规划功能 → 跟踪开发 → 验收与交付」汇总进度并提供入口；路线图（里程碑、目标日期、负责人、依赖和发布检查）；待决问题（直接作答）、待办看板（新增、移动、填写验收证据后完成）、待验收、目标记录、变更日志（按日期、可搜索、点开看全文）、需求原话（新建与编辑）、UI 草图（上传图片或 PDF、缩略图浏览）、交付说明、文档入口；AI 规则区块过期时顶部提醒。
 - **代码地图**（需配置 `codemap`）：前端、API、后端、数据库、结构体五个标签，各按自己的方式分组；接口直接显示请求与响应字段；每行可「提要求」写规则，或在关系图中查看。「数据库」标签里可以「新建表」「改表」，表单旁实时显示 SQL 草稿。
 - **关系图**（需配置 `codemap`）：页面 → 接口（递归展开数据体）→ 处理函数调用链 → 读写的表；也可从任一接口、函数、结构体或表出发。
-- **文档浏览**（需配置 `codemap` 与 `index`）：按模块列出每个源文件的职责（role）、注意事项（note）、依赖、接口、读写的表和定义；点开文件看带行号的源码与函数列表，函数注释、索引行和行为文档小节过期时直接标出。「需求与文档」把每条功能和规则、实现它的函数、描述它的行为文档小节串在一起；「过期」汇总全部待更新的内容。
+- **文档浏览**（需配置 `index`，新项目默认开启）：按模块列出每个源文件的职责（role）、注意事项（note）、依赖、接口、读写的表和定义；点开文件看带行号的源码与函数列表，函数注释、索引行和行为文档小节过期时直接标出。「需求与文档」把每条功能和规则、实现它的函数、描述它的行为文档小节串在一起；「过期」汇总全部待更新的内容。
 
 **新增入口**：能新增的东西都有「＋」按钮——右上角「⋯」里的「增加项目」（已有 VibeDoc 的文件夹，或选择预设后就地初始化）；规则看板、功能文档侧栏、新建规则／提新功能表单里的「＋ 新模块」（有 `modulesFile` 时写进 `modules.yaml` 并排在最前，可同时填代码路径；否则写进配置的 `modules`）；项目管理里的新增问题、待办、待验收、目标、变更日志、需求、草图、交付说明；「项目设置」里列出模块与插件，可新增模块、登记插件、增加或移除项目（移除只是不再显示，文件不动）。
 
-**看哪个分支**：看板默认显示集成分支（`git.promotion` 的第一个，一般是 `dev`）的最新内容，而不是登记的那个文件夹——大家在各自工作树里改完推到 `dev`，登记的主检出往往早已落后。VibeDoc 为每个项目在 `~/.cache/vibedoc/boards/` 建一个专用工作树，停在 `origin/<分支>`，每分钟拉取一次（打开项目时也会立即拉取）；看板上的修改在那里提交并在后台推送到这个分支，顶栏显示「待推送」「推送中…」或「推送失败」（悬停看原因；与别人的提交冲突时修改留在那个工作树里）。顶栏的分支下拉框可以改看其他分支，选择只记在本机 `~/.config/vibedoc/settings.json` 的 `boardBranches`。哪边新就看哪边：登记的文件夹就在这个分支上、且不落后远端时（直接在文件夹里开发、还没推送），看板照旧直接读写文件夹，修改不自动提交；之后拉取发现它落后了，项目会自动改用专用工作树并刷新已打开的页面。仓库没有远端、或配置里的集成分支在远端不存在时也用文件夹；特意选了本机才有的其他分支时只读。拉取、切换不运行仓库的 git 钩子，提交和推送照常运行（推送检查照样生效）。`vibedoc serve --only` 仍然只看当前文件夹。
+**看哪个分支**：`git.boardPush` 为 `false` 时（新项目默认），看板直接读写登记的文件夹，提交和推送由你自己做。没写这一项或设为 `true` 时，看板默认显示集成分支（`git.promotion` 的第一个，一般是 `dev`）的最新内容，而不是登记的那个文件夹——大家在各自工作树里改完推到 `dev`，登记的主检出往往早已落后。VibeDoc 为每个项目在 `~/.cache/vibedoc/boards/` 建一个专用工作树，停在 `origin/<分支>`，每分钟拉取一次（打开项目时也会立即拉取）；看板上的修改在那里提交并在后台推送到这个分支，顶栏显示「待推送」「推送中…」或「推送失败」（悬停看原因；与别人的提交冲突时修改留在那个工作树里）。顶栏的分支下拉框可以改看其他分支，选择只记在本机 `~/.config/vibedoc/settings.json` 的 `boardBranches`。哪边新就看哪边：登记的文件夹就在这个分支上、且不落后远端时（直接在文件夹里开发、还没推送），看板照旧直接读写文件夹，修改不自动提交；之后拉取发现它落后了，项目会自动改用专用工作树并刷新已打开的页面。仓库没有远端、或配置里的集成分支在远端不存在时也用文件夹；特意选了本机才有的其他分支时只读。拉取、切换不运行仓库的 git 钩子，提交和推送照常运行（推送检查照样生效）。`vibedoc serve --only` 仍然只看当前文件夹。
 
 文件或代码变化时页面实时刷新。
 
@@ -104,7 +107,10 @@ vibedoc index show src/client.ts
 
 ## AI 索引与过期检测
 
-给 AI 的项目缩略图，加上"改了一处，描述它的地方自动标成过期"。需要同时配置 `codemap` 和 `index`。
+给 AI 的项目缩略图，加上"改了一处，描述它的地方自动标成过期"。配置里有 `index` 就启用，新项目默认带上。
+
+- **任何语言**：没有配置 `codemap` 时按文件检测。源文件变了，而它的索引行或引用它的文档小节没变，就标为过期。默认收录常见语言的全部源码文件，可用 `index.sources` 限定范围，例如 `"sources": ["src/**", "scripts/*.py"]`。
+- **TypeScript 和 Rust**：配置 `codemap` 后精确到函数，并自动填写依赖、接口和读写的表。
 
 - **定向查询**。已知文件用 `vibedoc index show <路径>`。否则先定位总览里的模块行，再搜模块索引的目标路径、符号、依赖和引用。按需扩大范围，过期时核对源码。条目流程详见生成的文档目录 `AGENTS.md`。
 - **索引**：`vibedoc index generate` 在 `doc/index/` 写出 `INDEX.txt`（全项目总览，每个模块一行：文件数、过期数、模块职责）和每个模块一份 `<模块>.txt`，每个源文件一行：
@@ -130,7 +136,7 @@ vibedoc index show src/client.ts
 npm install -g vibe-document
 ```
 
-npm 包名是 `vibe-document`；npm 上另一个名为 `vibedoc` 的包与本项目无关，所以不要用 `npx vibedoc`，临时运行请写 `npx vibe-document`。
+npm 包名是 `vibe-document`；npm 上另一个名为 `vibedoc` 的包与本项目无关，所以不要用 `npx vibedoc`，临时运行请写 `npx vibe-document`。Windows、macOS 和 Linux 的安装方法相同。
 
 或者从源码安装（改了源码立即生效）：
 
@@ -140,6 +146,8 @@ npm ci --prefix ~/Documents/GitHub/VibeDoc
 ln -s ~/Documents/GitHub/VibeDoc/bin/vibedoc ~/.local/bin/vibedoc   # 任意在 PATH 中的目录
 ```
 
+Windows 上从源码安装时，在仓库里运行 `npm ci` 和 `npm link`。
+
 源码检出直接运行 TypeScript；npm 包里是 `npm pack`/`npm publish` 时由 `build.ts` 编译出的 `dist/`（Node 不在 `node_modules` 里剥离类型）。
 
 ## 在一个仓库里使用
@@ -148,9 +156,12 @@ ln -s ~/Documents/GitHub/VibeDoc/bin/vibedoc ~/.local/bin/vibedoc   # 任意在 
 cd 你的仓库
 vibedoc init --name 我的项目 --modules auth,profile,settings --features
                                 # 配置、整套文档目录、CLAUDE.md、AGENTS.md 规则区块，并登记到项目列表；
-                                # --modules 预选标准模块，--features 顺带生成它们的功能文档草稿
+                                # --modules 预选标准模块，--features 顺带生成它们的功能文档草稿；
+                                # --language English 生成英文规则和文档
 vibedoc serve                   # 打开 http://127.0.0.1:4870，显示所有登记过的项目
 ```
+
+`init` 按仓库现有的分支写发布链：有 `dev` 就用 `dev` 加主分支，否则只用主分支。新项目里 AI 完成任务后不会自动合并或推送，要改成自动合并，把 `git.autoMerge` 设为 `true` 再运行 `vibedoc agents sync`。
 
 已有文档的仓库：`init` 只补缺失的文件，不覆盖已有内容；已有的 `AGENTS.md` 会在第一个标题后插入规则区块，请删掉区块外与之重复的通用规则，只留本项目特有的部分。
 
@@ -179,7 +190,7 @@ vibedoc workspace status engine
 
 `plan` 按各项目根目录理解相对路径，绝对路径归到最深的已登记项目。出现多个候选时，用 `--project` 和 `--module` 缩小范围。唯一匹配后可看到本地文档路径、相关索引摘要和可能受影响的项目。`status` 用本机已有的 Git 引用比较工作树，显示独有提交和未提交改动。查询不联网更新引用，若提示落后，请先核实索引版本。
 
-只有明确运行 `vibedoc workspace start engine entry-fix` 才会创建任务分支和独立工作树，默认路径为 `~/.codex/worktrees/entry-fix/engine`。存在 `origin` 时先获取集成分支，获取失败就停止。原工作树及未提交改动保留。以上四条子命令均支持 `--json`。详见[工作区行为](doc/behavior/workspace.md)。
+只有明确运行 `vibedoc workspace start engine entry-fix` 才会创建任务分支和独立工作树，位置由 `git.worktrees` 决定，新项目为 `~/.vibedoc/worktrees/entry-fix/engine`。存在 `origin` 时先获取集成分支，获取失败就停止。原工作树及未提交改动保留。以上四条子命令均支持 `--json`。详见[工作区行为](doc/behavior/workspace.md)。
 
 ### macOS App
 
@@ -197,20 +208,9 @@ vibedoc workspace status engine
 
 不用 App 时，`vibedoc serve` 后在任意浏览器打开 http://127.0.0.1:4870 也一样。
 
-### 网页版
+### 语言
 
-同一个看板也托管在 https://vibedoc.hconet.com。它只提供界面：页面直接连接你电脑上运行的 VibeDoc 服务，读写本机仓库，数据不经过网站的服务器。
-
-```bash
-vibedoc web on      # 允许官方网页版连接本机服务（只需一次）
-vibedoc serve       # 或打开 VibeDoc App
-```
-
-- 默认谁都不能连：`vibedoc web on` 才把 `https://vibedoc.hconet.com`（及 HCONet 开发站）写进 `~/.config/vibedoc/settings.json`；`vibedoc web off` 撤销，`vibedoc web` 查看。
-- 自己托管网页版：把 `web/index.html` 原样放到任意 https 网站，再 `vibedoc web on --origin https://你的网站`。页面找不到服务时会显示连接步骤，可改本机服务地址（默认 `http://127.0.0.1:4870`）。
-- 网页版会记住上次连接的地址，顶栏「本机 :端口」显示正连着哪个服务；连的不是默认地址，或是只服务一个仓库的 `vibedoc serve --only`（看不到也切换不了其他项目）时标成橙色，点它可更换地址或改用默认地址。
-- 浏览器询问「访问本地网络上的设备」时选允许。Chrome、Edge 可用；Safari 可能拦截网页访问本机服务。
-- 安全：服务只监听 127.0.0.1，只接受发给 127.0.0.1／localhost 的请求（防 DNS 重绑定），其他网站的跨域请求一律拒绝；允许的网站通过 `/api/session` 取得写入令牌，等同于本机看板的权限，所以只允许你信任的网站。本机看板页面禁止被其他网站嵌入。
+项目里的命令输出、规则和文档跟随该项目的 `language`。看板在登记的项目里有中文项目时用中文，都不是中文时用英文，还没有项目时跟随系统语言；也可以在右上角「⋯」里切换，选择记在浏览器里。项目外的命令按同样的规则决定，可用环境变量 `VIBEDOC_LANG=zh` 或 `en` 指定。macOS App 的菜单目前只有中文。
 
 ## 配置 `vibedoc.config.json`
 
@@ -219,7 +219,7 @@ vibedoc serve       # 或打开 VibeDoc App
   "name": "我的项目",
   "port": 4870,
   "language": "简体中文",
-  "git": { "promotion": ["dev", "beta", "main"], "branchPrefix": "codex/" },
+  "git": { "promotion": ["dev", "main"], "branchPrefix": "task/", "autoMerge": false, "boardPush": false },
   "docs": { "root": "doc" },
   "modules": { "app": "应用", "billing": "计费" },
   "modulesFile": "doc/modules/modules.yaml",
@@ -240,9 +240,12 @@ vibedoc serve       # 或打开 VibeDoc App
 | --- | --- |
 | `name` | 项目名，显示在看板的项目切换和标题上 |
 | `port` | `vibedoc serve --only` 时的端口，默认 4870；`PORT` 环境变量优先 |
-| `language` | AI 回复与写文档用的语言，写进规则区块 |
+| `language` | AI 回复与写文档用的语言，写进规则区块；也决定这个项目的命令输出、规则和文档模板用中文还是英文（中文以外都用英文），默认简体中文 |
 | `git.promotion` | 发布链：第一个是集成分支，最后一个是发布分支，默认 `["dev", "main"]` |
-| `git.branchPrefix` | AI 任务分支前缀，默认 `codex/` |
+| `git.branchPrefix` | AI 任务分支前缀，`init` 写 `task/`，没写时为 `codex/` |
+| `git.autoMerge` | AI 完成任务后是否自动合并到集成分支并推送，`init` 写 `false`，没写时为 `true` |
+| `git.boardPush` | 看板的修改是否提交并推送到集成分支，`init` 写 `false`（直接写当前文件夹），没写时为 `true` |
+| `git.worktrees` | `vibedoc workspace start` 建工作树的位置，`init` 写 `~/.vibedoc/worktrees`，没写时为 `~/.codex/worktrees` |
 | `docs.root` | AI 维护区根目录，默认 `doc`；其余位置默认在它下面，也可单独指定：`human`、`requests`、`sketches`、`questions`、`deliverables`、`behavior`、`contracts`（数组）、`todo`、`roadmap`、`goals`、`totest`、`changelogs`、`deploylogs`（部署与验收记录，默认 `doc/deploy_logs`）、`expired` |
 | `rulesDir`、`featuresDir`、`tablesDir`、`issuesDir` | 规则、功能文档、表变更、问题与改进目录，默认 `doc/human/rules`、`doc/features`、`doc/table-changes`、`doc/issues` |
 | `modules` | 模块 `id → 标题`；只用文档功能时这样列出即可 |
@@ -253,11 +256,11 @@ vibedoc serve       # 或打开 VibeDoc App
 | `codemap.typescriptRoots` | TypeScript 服务、库和工具源码目录 |
 | `codemap.tsconfig` | 可选，编译配置路径，默认读取仓库根目录的 tsconfig.json |
 | `codemap.frontendRoots` | 前端 TypeScript／React 源码目录 |
-| `index` | 可选（需要 `codemap`），启用 AI 索引与过期检测；`dir` 默认 `doc/index`，`gate: false` 关闭完成门禁 |
+| `index` | 可选，启用 AI 索引与过期检测；`sources` 是没有 `codemap` 时收录的文件通配，默认全部源码；`dir` 默认 `doc/index`，`gate: false` 关闭完成门禁 |
 | `watch` | 额外需要触发代码地图刷新的目录 |
 | `plugins` | 项目插件的模块路径（相对仓库根目录），见「插件」 |
 
-代码地图目前识别：Rust（axum 路由、serde 结构体、SQL 字面量）、按目录分 schema 的 PostgreSQL 迁移、TypeScript 函数与静态调用链、React 前端（`<Route>` 页面与 `fetch` 封装）。其他技术栈照样可以用除代码地图外的全部功能。
+代码地图目前识别：Rust（axum 路由、serde 结构体、SQL 字面量）、按目录分 schema 的 PostgreSQL 迁移、TypeScript 函数与静态调用链、React 前端（`<Route>` 页面与 `fetch` 封装）。其他技术栈可以用除代码地图和关系图外的全部功能，过期检测按文件进行。
 
 ### `modules.yaml`
 
@@ -368,7 +371,6 @@ vibedoc module add --standard a,b [--features] | module catalog
 vibedoc preset list | show <编号>
 vibedoc module add --preset <编号> [--features]
 vibedoc skill install [--codex | --project] | skill path
-vibedoc web [on|off] [--origin <网址>]
 vibedoc codemap generate | fn <名称> | route <路径片段>
 vibedoc index generate | stale [模块] [--bare] [--blank] | ack <目标>... | show <路径> | check <id> [--impl a,b]
 ```
@@ -388,7 +390,7 @@ vibedoc index generate | stale [模块] [--bare] [--blank] | ack <目标>... | s
 
 | 文件 | 作用 |
 | --- | --- |
-| `vibedoc.ts`、`bin/vibedoc` | 命令入口（源码检出运行 `vibedoc.ts`，npm 包运行 `dist/vibedoc.js`） |
+| `vibedoc.ts`、`bin/vibedoc.js`、`bin/vibedoc` | 命令入口（源码检出运行 `vibedoc.ts`，npm 包运行 `dist/vibedoc.js`） |
 | `build.ts` | 发布前把源码编译成 JavaScript 写入 `dist/`（`prepack` 自动运行） |
 | `config.ts` | 查找仓库根目录、读取 `vibedoc.config.json`（含文档布局、发布链、语言） |
 | `workspace.ts` | 任务与模块定位、本机依赖和文档摘要 |
@@ -396,8 +398,11 @@ vibedoc index generate | stale [模块] [--bare] [--blank] | ack <目标>... | s
 | `registry.ts` | 本机项目列表 `~/.config/vibedoc/projects.json` |
 | `agents.ts` | 渲染规则模板，写入或检查 `AGENTS.md` 中的规则区块 |
 | `server.ts`、`project.ts` | 本地 HTTP 服务：页面、`/api/projects`、`/api/health`、`/api/shutdown`，以及每个项目在 `/api/p/<编号>/` 下的数据、文档与实时事件 |
-| `web/index.html` | 全部页面（本机服务提供，或作为网页版托管） |
-| `web.ts` | 网页版可连接的网站、跨域与本机请求检查、`vibedoc web` |
+| `web/index.html` | 全部页面 |
+| `web.ts` | 跨域与本机请求检查 |
+| `i18n.ts`、`locales/en.json`、`templates/en/` | 中英文选择、英文文字和英文模板；界面文字以中文原文为键 |
+| `files.ts` | 路径与换行统一、整体替换式写文件 |
+| `index/sources.ts` | 没有代码地图时收录哪些源码文件 |
 | `board.ts` | 看板显示的分支：专用工作树、定时拉取、提交并推送看板上的修改 |
 | `rules/store.ts` | 规则、功能文档与表变更的解析、编号、状态行与哈希、整篇保存、原文不变性校验 |
 | `rules/ids.ts` | 条目编号分配：同一仓库所有工作树共用的账本与文件锁 |

@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 const HOME = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = mkdtempSync(join(tmpdir(), "vibedoc-test-"));
 const env = {
-  ...process.env, XDG_CONFIG_HOME: join(tmp, "xdg"), XDG_CACHE_HOME: join(tmp, "cache"), VIBEDOC_REPO: "",
+  ...process.env, VIBEDOC_LANG: "zh", XDG_CONFIG_HOME: join(tmp, "xdg"), XDG_CACHE_HOME: join(tmp, "cache"), VIBEDOC_REPO: "",
   GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.com", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.com",
 };
 delete (env as Record<string, string | undefined>).VIBEDOC_REPO;
@@ -118,7 +118,7 @@ before(async () => {
   server = spawn(process.execPath, [join(HOME, "server.ts")], { cwd: tmp, env: { ...env, PORT: String(port) }, stdio: "pipe" });
   for (let i = 0; i < 100; i++) {
     try {
-      const html = await (await fetch(`${base}/`)).text();
+      const html = await (await fetch(`${base}/`, { headers: { Connection: "close" } })).text();
       token = /(?:const|let) TOKEN = "([a-f0-9]+)"/.exec(html)![1];
       break;
     } catch {
@@ -367,9 +367,9 @@ test("server: project documents", async () => {
   assert.match(vibedoc(B, "question", "list").out, /用户已答复[\s\S]*允许，但要登录/);
   assert.equal((await api("POST", "/api/p/beta/docs/todo", { section: "doing", item: "改登录页" })).status, 201);
   assert.equal((await api("POST", "/api/p/beta/docs/requests", { name: "分享", text: "我想要分享链接" })).status, 201);
-  const up = await fetch(`${base}/api/p/beta/docs/sketches?name=login%20v1.png`, { method: "POST", headers: { "X-Board-Token": token }, body: new Uint8Array([137, 80, 78, 71]) });
+  const up = await fetch(`${base}/api/p/beta/docs/sketches?name=login%20v1.png`, { method: "POST", headers: { Connection: "close", "X-Board-Token": token }, body: new Uint8Array([137, 80, 78, 71]) });
   assert.equal(up.status, 201);
-  assert.equal((await fetch(`${base}/api/p/beta/docs/raw?path=${encodeURIComponent("doc/human/ui-sketch/login v1.png")}`)).headers.get("content-type"), "image/png");
+  assert.equal((await fetch(`${base}/api/p/beta/docs/raw?path=${encodeURIComponent("doc/human/ui-sketch/login v1.png")}`, { headers: { Connection: "close" } })).headers.get("content-type"), "image/png");
   const after = (await api("GET", "/api/p/beta/docs")).json;
   assert.ok(after.requests.some((f: any) => f.name === "分享.md"));
   assert.ok(after.sketches.some((f: any) => f.name === "login v1.png"));
@@ -391,7 +391,7 @@ test("server: code map and plugin routes", async () => {
   assert.deepEqual((await api("GET", "/api/p/alpha/plugins/hello/greeting?to=VibeDoc")).json, { to: "VibeDoc", name: "Alpha" });
   assert.equal((await api("POST", "/api/p/alpha/plugins/hello/greet", { name: "看板" })).json.ok, true);
   assert.equal(read(join(A, "hello.txt")), "你好 看板");
-  const client = await fetch(`${base}/api/p/alpha/plugins/hello/client.js`);
+  const client = await fetch(`${base}/api/p/alpha/plugins/hello/client.js`, { headers: { Connection: "close" } });
   assert.match(await client.text(), /registerView\("hello"/);
   assert.equal((await api("GET", "/api/p/alpha/plugins/nope/x")).status, 404);
 });
@@ -493,10 +493,10 @@ test("standard modules, plugin scaffold and the AI skill", async () => {
   assert.equal((await api("POST", "/api/p/epsilon/plugins/new", { name: "board-only", title: "看板", view: true })).status, 201);
   for (let i = 0; i < 30 && !(await api("GET", "/api/projects")).json.projects.find((p: any) => p.id === "epsilon").plugins.some((x: any) => x.name === "board-only"); i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal((await api("GET", "/api/p/epsilon/plugins/board-only/summary")).json.project, "Epsilon");
-  assert.match(await (await fetch(`${base}/api/p/epsilon/plugins/board-only/client.js`)).text(), /registerView\("board-only"/);
+  assert.match(await (await fetch(`${base}/api/p/epsilon/plugins/board-only/client.js`, { headers: { Connection: "close" } })).text(), /registerView\("board-only"/);
   // skill: path and project install
   assert.match(vibedoc(E, "skill", "path").out.trim(), /skills[\\/]vibedoc-plugin$/);
-  assert.match(vibedoc(E, "skill", "install", "--project").out, /\.claude\/skills\/vibedoc-plugin/);
+  assert.match(vibedoc(E, "skill", "install", "--project").out, /\.claude[\\/]skills[\\/]vibedoc-plugin/);
   assert.match(read(join(E, ".claude/skills/vibedoc-plugin/SKILL.md")), /^---\nname: vibedoc-plugin/);
   assert.ok(existsSync(join(E, ".claude/skills/vibedoc-plugin/references/examples.md")));
 });
@@ -1217,4 +1217,86 @@ test("AI index for any language: file-level staleness and the completion gate", 
   write(join(P, "doc/behavior/timer.md"), read(join(P, "doc/behavior/timer.md")).replace("25", "50"));
   assert.equal(vibedoc(P, "index", "ack", "app.py").code, 0);
   assert.equal(vibedoc(P, "features", "set", "done", id, "--impl", "app.py").code, 0);
+});
+
+test("English projects: commands, documents and rules without Chinese, and both kinds side by side on one server", async () => {
+  const { readdirSync } = await import("node:fs");
+  const E = join(tmp, "english");
+  mkdirSync(join(E, "src"), { recursive: true });
+  spawnSync("git", ["init", "-q", "-b", "main"], { cwd: E });
+  write(join(E, "src/app.py"), "x = 1\n");
+  const outputs: string[] = [];
+  const run = (...args: string[]) => {
+    const r = vibedoc(E, ...args);
+    outputs.push(r.out);
+    return r;
+  };
+  assert.equal(run("init", "--name", "Focus", "--language", "English", "--modules", "auth", "--features").code, 0);
+  assert.equal(JSON.parse(read(join(E, "vibedoc.config.json"))).language, "English");
+  const id = run("features", "add", "auth", "--title", "Timer").out.trim();
+  run("features", "set", "confirm", id);
+  assert.match(run("features", "list").out, /Needs your OK/);
+  const bug = run("issues", "add", "auth", "--type", "bug", "--title", "Wrong sound", "--body", "Severity: high.").out.trim();
+  run("issues", "add", "auth", "--type", "improvement", "--title", "Faster");
+  assert.match(run("issues", "summary").out, /Bug: New 1\s+Improvement: New 1/);
+  assert.match(read(join(E, "doc/issues/auth.md")), /## Bugs\n\n### Wrong sound[\s\S]*## Improvements\n\n### Faster/);
+  run("question", "add", "Dark mode?");
+  run("changelog", "new", "--role", "timer-developer", "--slug", "x");
+  assert.equal(run("changelog", "new", "--role", "claude", "--slug", "x").code, 1);
+  for (const args of [["index", "generate"], ["index", "stale", "--blank"], ["index", "check", id], ["todo", "add", "doing", "Ship"], ["todo", "list"], ["question", "list"], ["roadmap", "list"], ["agents", "check"], ["rules", "list"], ["tables", "list"], ["preset", "list"], ["module", "catalog"], ["knowledge", "search", "focus"], ["plugins", "new", "notes"], ["unknown"]]) run(...args);
+  const chinese = /[\u4e00-\u9fff：（），、。「」]/;
+  for (const line of outputs.join("\n").split("\n")) assert.doesNotMatch(line, chinese);
+  for (const f of readdirSync(E, { recursive: true, encoding: "utf8" })) {
+    if (f.startsWith(".git") || !/\.(md|txt|json|ts|js)$/.test(f)) continue;
+    assert.doesNotMatch(read(join(E, f)), chinese, f);
+  }
+
+  // One server, two languages: each project answers and writes in its own.
+  for (let i = 0; i < 100 && !(await api("GET", "/api/projects")).json.projects.some((p: any) => p.id === "english"); i++) await new Promise((r) => setTimeout(r, 100));
+  const issues = (await api("GET", "/api/p/english/issues")).json.items;
+  assert.equal(issues.find((i: any) => i.id === bug).type, "bug");
+  const table = await api("POST", "/api/p/english/tables", { spec: { op: "create", schema: "shop", name: "orders", comment: "Orders", notes: "", columns: [{ name: "id", type: "uuid", pk: true }, { name: "user_id", type: "uuid", notNull: true, ref: "public.users(id)", onDelete: "cascade" }] } });
+  assert.equal(table.status, 201, JSON.stringify(table.json));
+  assert.match(read(join(E, "doc/table-changes/shop.md")), /## New tables[\s\S]*\| Column \| Type \| Constraints \| Description \|[\s\S]*\| user_id \| uuid \| not null, → public\.users\(id\), on delete cascade \|/);
+  const stored = (await api("GET", "/api/p/english/tables")).json.items[0].spec;
+  assert.deepEqual([stored.op, stored.columns[0].pk, stored.columns[1].notNull, stored.columns[1].onDelete], ["create", true, true, "cascade"]);
+  const milestone = await api("POST", "/api/p/english/docs/roadmap", { id: "beta", title: "Beta", status: "planned", owner: "", due: "", dependsOn: [], checks: [{ text: "Build", checked: false }], goal: "Playable" });
+  assert.equal(milestone.status, 201, JSON.stringify(milestone.json));
+  assert.match(read(join(E, "doc/roadmap/beta.md")), /- Status: planned\n- Owner: \n[\s\S]*## Checks[\s\S]*## Goal/);
+  assert.match(run("roadmap", "show", "beta").out, /Status: planned/);
+  assert.match((await api("POST", "/api/p/english/issues", { module: "auth", type: "x", title: "x" })).json.error, /must be bug or improvement/);
+  assert.match((await api("POST", "/api/p/beta/issues", { module: "app", type: "x", title: "x" })).json.error, /类型只能是/);
+  vibedoc(tmp, "remove", "english");
+});
+
+test("every text on the board and the command line has an English translation", async () => {
+  const { default: ts } = await import("typescript");
+  const { readdirSync } = await import("node:fs");
+  const english = JSON.parse(read(join(HOME, "locales/en.json")));
+  const files = ["", "codemap", "docs", "features", "index", "issues", "rules", "tables"]
+    .flatMap((d) => readdirSync(join(HOME, d)).filter((f) => f.endsWith(".ts")).map((f) => join(HOME, d, f)));
+  const missing: string[] = [];
+  const used = new Set<string>();
+  const check = (name: string, code: string, kind: import("typescript").ScriptKind) => {
+    const visit = (n: import("typescript").Node) => {
+      const inTag = ts.isTaggedTemplateExpression(n) && n.tag.getText() === "tr";
+      const inCall = ts.isCallExpression(n) && n.expression.getText() === "tr";
+      const text = inTag ? n.template : inCall ? n.arguments[0] : null;
+      if (text) {
+        const key = ts.isStringLiteralLike(text) ? text.text : ts.isTemplateExpression(text) ? text.head.text + text.templateSpans.map((s, i) => `{${i}}${s.literal.text}`).join("") : null;
+        if (key !== null && english[key] === undefined) missing.push(`${name}: ${key}`);
+        if (key !== null) used.add(key);
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, kind));
+  };
+  for (const f of files) check(f, read(f), ts.ScriptKind.TS);
+  check("web/index.html", /<script>([\s\S]*)<\/script>/.exec(read(join(HOME, "web/index.html")))![1], ts.ScriptKind.JS);
+  assert.deepEqual(missing, []);
+  assert.ok(used.size > 1000);
+  for (const [key, value] of Object.entries(english)) assert.deepEqual([...(value as string).matchAll(/\{\d+\}/g)].map(String).sort(), [...key.matchAll(/\{\d+\}/g)].map(String).sort(), key);
+  // Every template has its English version.
+  const list = (dir: string) => readdirSync(join(HOME, dir), { recursive: true, encoding: "utf8" }).filter((f) => /\.\w+$/.test(f) && !f.startsWith("en")).sort();
+  assert.deepEqual(list("templates/en"), list("templates"));
 });

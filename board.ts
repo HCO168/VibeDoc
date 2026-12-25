@@ -11,6 +11,7 @@
 // used as is when it has the branch checked out and is not behind origin (work done right in that folder, not yet
 // pushed), and the board checkout when the folder is behind or elsewhere. Without a remote copy of the branch the
 // folder is used, except that a different local branch chosen on purpose is shown read-only.
+import { tr } from "./i18n.ts";
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
@@ -205,7 +206,7 @@ export class Board {
           await git(this.dir, ...noHooks(), "rebase", "-q", `origin/${this.branch}`);
         } catch {
           await git(this.dir, ...noHooks(), "rebase", "--abort").catch(() => {});
-          throw new Error(`看板的修改与 ${this.branch} 上的新提交冲突，已保留在 ${this.dir}，需要手动合并后推送`);
+          throw new Error(tr`看板的修改与 ${this.branch} 上的新提交冲突，已保留在 ${this.dir}，需要手动合并后推送`);
         }
       }
     }

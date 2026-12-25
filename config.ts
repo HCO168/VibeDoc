@@ -2,6 +2,7 @@
 // Every path is relative to that root. Only `name` is required; everything else has a default, and the
 // code map (Rust + SQL migrations + TS/React frontend analysis) is off unless `codemap` is present.
 // The document layout (`docs`) defaults to the tree `vibedoc init` creates under `docs.root` ("doc").
+import { tr } from "./i18n.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
@@ -83,7 +84,7 @@ export function findRoot(start = process.cwd()): string {
   for (;;) {
     if (existsSync(join(dir, CONFIG_FILE))) return dir;
     const up = dirname(dir);
-    if (up === dir) throw new Error(`没有找到 ${CONFIG_FILE}。在要管理的仓库根目录运行 \`vibedoc init\`，或设置 VIBEDOC_REPO。`);
+    if (up === dir) throw new Error(tr`没有找到 ${CONFIG_FILE}。在要管理的仓库根目录运行 \`vibedoc init\`，或设置 VIBEDOC_REPO。`);
     dir = up;
   }
 }

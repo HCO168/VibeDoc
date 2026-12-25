@@ -6,6 +6,7 @@
 //   <!-- rule:<id> status=... h=... -->   machine state (values URI-encoded; `feature:` for features)
 //   > <!--rule-badge--> ...                visible badge regenerated from the state
 // Tools may only add, change or remove managed lines; `userText` must stay identical.
+import { localized, tr } from "../i18n.ts";
 import { readText, relative, writeText } from "../files.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
@@ -14,7 +15,7 @@ import { allocateNumbers, withDocumentLock } from "./ids.ts";
 
 export const LAYERS = ["frontend", "api", "backend", "database"] as const;
 export type Layer = (typeof LAYERS)[number];
-export const LAYER_NAMES: Record<Layer, string> = { frontend: "前端", api: "API", backend: "后端", database: "数据库" };
+export const LAYER_NAMES: Record<Layer, string> = localized({ frontend: "前端", api: "API", backend: "后端", database: "数据库" });
 const LAYER_ALIASES: Record<string, Layer> = {
   前端: "frontend", frontend: "frontend",
   api: "api", 接口: "api",
@@ -26,9 +27,9 @@ const layerOf = (heading: string): Layer | null => LAYER_ALIASES[heading.toLower
 export const STATUSES = ["new", "confirm", "doing", "done", "parked"] as const;
 export type Status = (typeof STATUSES)[number];
 export type Effective = Status | "modified";
-export const STATUS_NAMES: Record<Effective, string> = {
+export const STATUS_NAMES: Record<Effective, string> = localized({
   new: "新提出", confirm: "待你确认", doing: "进行中", modified: "已修改", done: "已实现", parked: "搁置",
-};
+});
 const STATUS_ICON: Record<Effective, string> = { new: "⚪", confirm: "🟣", doing: "🔵", modified: "🟠", done: "🟢", parked: "⏸" };
 
 export type DocKind = {
@@ -52,30 +53,35 @@ export const RULES: DocKind = {
 export const FEATURE_STATUSES = ["new", "confirm", "doing", "done", "released", "parked"] as const;
 export const FEATURES: DocKind = {
   tag: "feature", dir: "doc/features", statuses: FEATURE_STATUSES,
-  names: { new: "新提出", confirm: "待你确认", doing: "开发中", modified: "已修改", done: "已持久化", released: "已上线", parked: "搁置" },
+  names: localized({ new: "新提出", confirm: "待你确认", doing: "开发中", modified: "已修改", done: "已持久化", released: "已上线", parked: "搁置" }),
   icons: { new: "⚪", confirm: "🟣", doing: "🔵", modified: "🟠", done: "🟢", released: "🚀", parked: "⏸" },
   tracked: ["confirm", "doing", "done", "released"], idPart: "f", layered: false,
-  intro: "> 功能与架构文档：只写这个模块做什么、怎么组成，不写代码细节。格式与状态见 `doc/features/README.md`。",
+  get intro() { return tr("> 功能与架构文档：只写这个模块做什么、怎么组成，不写代码细节。格式与状态见 `doc/features/README.md`。"); },
 };
 export const TABLE_STATUSES = ["new", "confirm", "doing", "done", "parked"] as const;
 export const TABLES: DocKind = {
   tag: "table", dir: "doc/table-changes", statuses: TABLE_STATUSES,
-  names: { new: "新提出", confirm: "待你确认", doing: "开发中", modified: "已修改", done: "已持久化", parked: "搁置" },
+  names: localized({ new: "新提出", confirm: "待你确认", doing: "开发中", modified: "已修改", done: "已持久化", parked: "搁置" }),
   icons: { new: "⚪", confirm: "🟣", doing: "🔵", modified: "🟠", done: "🟢", parked: "⏸" },
   tracked: ["confirm", "doing", "done"], idPart: "t", layered: false,
-  intro: "> 数据库表变更：提出要新建或修改的表，AI 按条目写迁移。格式与状态见 `doc/table-changes/README.md`。",
+  get intro() { return tr("> 数据库表变更：提出要新建或修改的表，AI 按条目写迁移。格式与状态见 `doc/table-changes/README.md`。"); },
 };
 // Problems and improvements: per module, `## 缺陷` (what is broken) and `## 改进` (works, could be better without
 // being a new feature). An improvement that changes user-facing behavior becomes a feature item and is `moved`.
 export const ISSUE_STATUSES = ["new", "confirm", "doing", "done", "released", "parked", "moved"] as const;
-export const ISSUE_TYPES: Record<string, string> = { bug: "缺陷", improvement: "改进" };
+export const ISSUE_TYPES: Record<string, string> = localized({ bug: "缺陷", improvement: "改进" });
+/** The `##` section of each type, in the language of the project. */
+export const issueSection = (type: string) => tr(type === "bug" ? "## 缺陷" : "## 改进").slice(3);
+/** The type a section holds, whichever language it is written in. */
+export const issueType = (section: string | null): "bug" | "improvement" | null =>
+  /^(缺陷|bugs?)$/i.test(section ?? "") ? "bug" : /^(改进|improvements?)$/i.test(section ?? "") ? "improvement" : null;
 export const ISSUES: DocKind = {
   tag: "issue", dir: "doc/issues", statuses: ISSUE_STATUSES,
-  names: { new: "新提出", confirm: "待你确认", doing: "处理中", modified: "已修改", done: "已解决", released: "已上线", parked: "搁置", moved: "已转功能" },
+  names: localized({ new: "新提出", confirm: "待你确认", doing: "处理中", modified: "已修改", done: "已解决", released: "已上线", parked: "搁置", moved: "已转功能" }),
   icons: { new: "⚪", confirm: "🟣", doing: "🔵", modified: "🟠", done: "🟢", released: "🚀", parked: "⏸", moved: "↗️" },
   tracked: ["confirm", "doing", "done", "released"], idPart: "i", layered: false,
   // A new file starts with both sections, so bugs always come before improvements.
-  intro: "> 问题与改进：「## 缺陷」记哪里坏了，「## 改进」记能做得更好但不算新功能的地方。格式与状态见 `doc/issues/README.md`。\n\n## 缺陷\n\n## 改进",
+  get intro() { return tr("> 问题与改进：「## 缺陷」记哪里坏了，「## 改进」记能做得更好但不算新功能的地方。格式与状态见 `doc/issues/README.md`。\n\n## 缺陷\n\n## 改进"); },
 };
 // The kinds with the directories a repository configures.
 export function kindsFor(cfg: { rulesDir: string; featuresDir: string; tablesDir: string; issuesDir: string }): { rules: DocKind; features: DocKind; tables: DocKind; issues: DocKind } {
@@ -168,8 +174,8 @@ function metaLine(meta: Meta, kind: DocKind): string {
 function badgeLine(meta: Meta, effective: string, kind: DocKind): string {
   const bits = [`${kind.icons[effective]} **${kind.names[effective]}**`, `\`${meta.id}\``];
   if (meta.date) bits.push(meta.date);
-  if (meta.target) bits.push(`针对 \`${meta.target.replace(/^\w+:/, "")}\``);
-  if (effective === "modified") bits.push("你改过，等待同步");
+  if (meta.target) bits.push(tr`针对 \`${meta.target.replace(/^\w+:/, "")}\``);
+  if (effective === "modified") bits.push(tr("你改过，等待同步"));
   return `> <!--${kind.tag}-badge--> ${bits.join(" · ")}`;
 }
 
@@ -283,7 +289,7 @@ export class RuleStore {
   }
   find(id: string): RuleItem {
     const item = this.parse(this.moduleOf(id)).find((r) => r.id === id);
-    if (!item) throw new Error(`没有编号为 ${id} 的${this.kind.tag === "rule" ? "规则" : "条目"}`);
+    if (!item) throw new Error(tr`没有编号为 ${id} 的${this.kind.tag === "rule" ? tr("规则") : tr("条目")}`);
     return item;
   }
 
@@ -345,7 +351,7 @@ export class RuleStore {
   // State change through managed lines only (AI and board status buttons).
   setStatus(id: string, status: string, extra: { impl?: string[]; note?: string | null } = {}): RuleItem {
     return this.locked(this.moduleOf(id), () => {
-      if (!this.kind.statuses.includes(status)) throw new Error(`未知状态：${status}`);
+      if (!this.kind.statuses.includes(status)) throw new Error(tr`未知状态：${status}`);
       const item = this.find(id);
       const text = this.read(item.module);
       const out = writeManaged(text, item.module, this.kind, (it, meta) => {
@@ -370,15 +376,15 @@ export class RuleStore {
   add(module: string, section: string, title: string, body: string, target: string | null): RuleItem {
     return this.locked(module, () => {
       const cleanTitle = title.replace(/\s+/g, " ").trim();
-      if (!cleanTitle) throw new Error("标题不能为空");
+      if (!cleanTitle) throw new Error(tr("标题不能为空"));
       const heading = this.kind.layered ? LAYER_NAMES[section as Layer] : section.replace(/\s+/g, " ").trim();
-      if (!heading) throw new Error("分组不能为空");
-      const sameSection = (name: string) => (this.kind.layered ? layerOf(name) === section : name === heading);
+      if (!heading) throw new Error(tr("分组不能为空"));
+      const sameSection = (name: string) => (this.kind.layered ? layerOf(name) === section : name === heading || (this.kind.tag === "issue" && !!issueType(name) && issueType(name) === issueType(heading)));
       let text = this.read(module);
       if (!text) {
         mkdirSync(this.dir, { recursive: true });
         const name = this.titles.get(module);
-        const head = `# ${name ? `${name}（${module}）` : module}\n\n${this.kind.intro ? `${this.kind.intro}\n\n` : ""}`;
+        const head = `# ${name ? tr`${name}（${module}）` : module}\n\n${this.kind.intro ? `${this.kind.intro}\n\n` : ""}`;
         text = head + (this.kind.layered ? LAYERS.map((l) => `## ${LAYER_NAMES[l]}\n`).join("\n") : "");
       }
       const lines = text.split("\n");
@@ -410,9 +416,9 @@ export class RuleStore {
   replaceText(module: string, text: string, version: string): RuleItem[] {
     return this.locked(module, () => {
       const current = this.read(module);
-      if (version !== versionOf(current)) throw Object.assign(new Error("文档在你编辑期间被改过（可能是 AI），请复制你的修改后刷新再编辑"), { status: 409 });
+      if (version !== versionOf(current)) throw Object.assign(new Error(tr("文档在你编辑期间被改过（可能是 AI），请复制你的修改后刷新再编辑")), { status: 409 });
       const clean = text.replace(/\r\n/g, "\n").split("\n").filter((l) => !isManaged(l, this.kind)).join("\n").replace(/\n*$/, "\n");
-      if (!clean.trim()) throw new Error("文档不能为空");
+      if (!clean.trim()) throw new Error(tr("文档不能为空"));
       const old = this.parse(module, current).filter((o) => o.meta);
       const next = this.parse(module, clean);
       const metas = new Map<number, Meta>();
@@ -448,7 +454,7 @@ export class RuleStore {
     return this.locked(this.moduleOf(id), () => {
       const item = this.find(id);
       const cleanTitle = title.replace(/\s+/g, " ").trim();
-      if (!cleanTitle) throw new Error("标题不能为空");
+      if (!cleanTitle) throw new Error(tr("标题不能为空"));
       const lines = this.read(item.module).split("\n");
       const managed = lines.slice(item.headingLine + 1, item.endLine).filter((l) => isManaged(l, this.kind));
       const trailing = item.endLine < lines.length ? [""] : [];

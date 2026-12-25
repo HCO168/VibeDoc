@@ -1,4 +1,5 @@
 // The AI skill for building VibeDoc plugins (skills/vibedoc-plugin) and the plugin scaffold it starts from.
+import { tr } from "./i18n.ts";
 import { writeText } from "./files.ts";
 import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
@@ -25,9 +26,9 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,40}$/;
 
 // tools/vibedoc-plugins/<name>/plugin.ts (+ client.js with `view`), registered in vibedoc.config.json.
 export function scaffoldPlugin(root: string, name: string, title: string | undefined, view: boolean): string[] {
-  if (!NAME.test(name)) throw new Error("插件名只能用小写字母、数字和连字符，例如 release-notes");
+  if (!NAME.test(name)) throw new Error(tr("插件名只能用小写字母、数字和连字符，例如 release-notes"));
   const dir = join(root, "tools/vibedoc-plugins", name);
-  if (existsSync(dir)) throw new Error(`${dir} 已存在`);
+  if (existsSync(dir)) throw new Error(tr`${dir} 已存在`);
   mkdirSync(dir, { recursive: true });
   const label = title?.trim() || name;
   const command = name.replace(/[^a-z0-9]+/g, "-");
@@ -50,7 +51,7 @@ export default {
   // rules: "- What AI agents must know or do because of this plugin.",
   commands: {
     "${command}": {
-      describe: "${label.replace(/"/g, "")}：打印摘要",
+      describe: "${label.replace(/"/g, "")}${tr("：打印摘要")}",
       run(_args: string[], ctx: Ctx) {
         console.log(JSON.stringify(summary(ctx), null, 2));
       },
@@ -67,11 +68,11 @@ export default {
     writeText(join(dir, "client.js"), `// Board tab of the "${name}" plugin. vd.data(route) reads a GET route once and re-renders when it arrives.
 VibeDoc.registerView("${name}", (vd) => {
   const s = vd.data("summary");
-  if (!s) return vd.h("div", { class: "empty" }, "加载中…");
+  if (!s) return vd.h("div", { class: "empty" }, "${tr("加载中…")}");
   if (s.error) return vd.h("div", { class: "err" }, s.error);
   return [
     vd.h("h2", { style: "margin:0 0 8px;font-size:17px" }, "${label.replace(/"/g, "")}"),
-    vd.h("p", {}, \`\${s.project}：README 共 \${s.readmeLines} 行\`),
+    vd.h("p", {}, \`${tr("{0}：README 共 {1} 行").replace("{0}", "\${s.project}").replace("{1}", "\${s.readmeLines}")}\`),
   ];
 });
 `);

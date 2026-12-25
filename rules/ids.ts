@@ -8,6 +8,7 @@
 //   - and every number the ledger already handed out (reserved but not yet written or committed).
 // Outside a Git repository there is nothing to share, and the file's own highest number is used.
 // Clones on other machines do not see this ledger; numbers from them only show up once fetched.
+import { tr } from "../i18n.ts";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -46,7 +47,7 @@ function withLock<T>(file: string, fn: () => T): T {
       try {
         if (Date.now() - statSync(lock).mtimeMs > 30_000) rmSync(lock, { force: true });
       } catch {}
-      if (Date.now() > deadline) throw new Error(`文件被占用：${lock}（确认没有 vibedoc 进程在运行后可删除这个文件）`);
+      if (Date.now() > deadline) throw new Error(tr`文件被占用：${lock}（确认没有 vibedoc 进程在运行后可删除这个文件）`);
       pause(10 + Math.random() * 40);
     }
   }

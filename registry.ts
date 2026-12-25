@@ -1,5 +1,6 @@
 // The projects one VibeDoc server manages: ~/.config/vibedoc/projects.json (XDG_CONFIG_HOME respected),
 // a list of repository roots that each hold a vibedoc.config.json.
+import { tr } from "./i18n.ts";
 import { writeText } from "./files.ts";
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -35,21 +36,21 @@ const canonical = (path: string) => {
  * a disk's root or a settings folder with documents. */
 export function unsuitable(path: string): string | null {
   const dir = canonical(path);
-  if (!existsSync(dir) || !statSync(dir).isDirectory()) return "这不是文件夹";
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return tr("这不是文件夹");
   const home = canonical(homedir());
-  if (dir === home || home.startsWith(dir.endsWith(sep) ? dir : dir + sep)) return "不能在用户主目录或它的上级目录里初始化，请选择项目文件夹";
-  if (dirname(dir) === dir) return "不能在磁盘根目录里初始化，请选择项目文件夹";
+  if (dir === home || home.startsWith(dir.endsWith(sep) ? dir : dir + sep)) return tr("不能在用户主目录或它的上级目录里初始化，请选择项目文件夹");
+  if (dirname(dir) === dir) return tr("不能在磁盘根目录里初始化，请选择项目文件夹");
   // A repository was put there on purpose (agents keep their worktrees in such folders); so were temporary folders.
   if (existsSync(join(dir, ".git")) || dir.startsWith(canonical(tmpdir()) + sep)) return null;
   const inHome = dir.startsWith(home + sep) ? dir.slice(home.length + 1).split(sep)[0] : "";
-  if (inHome.startsWith(".") || inHome === "Library" || inHome === "AppData") return "不能在系统或应用的设置目录里初始化，请选择项目文件夹";
+  if (inHome.startsWith(".") || inHome === "Library" || inHome === "AppData") return tr("不能在系统或应用的设置目录里初始化，请选择项目文件夹");
   return null;
 }
 
 // Returns false when it was already registered.
 export function addProject(path: string): boolean {
   const root = canonical(path);
-  if (!existsSync(join(root, CONFIG_FILE))) throw new Error(`${root} 里没有 ${CONFIG_FILE}，先在那里运行 vibedoc init。`);
+  if (!existsSync(join(root, CONFIG_FILE))) throw new Error(tr`${root} 里没有 ${CONFIG_FILE}，先在那里运行 vibedoc init。`);
   const roots = listProjects();
   if (roots.includes(root)) return false;
   save([...roots, root]);

@@ -1,5 +1,6 @@
 // Board edits to a project's own setup: new modules (modules.yaml or the config's inline `modules`) and
 // plugins. Text outside the changed entry is left as it is.
+import { tr } from "./i18n.ts";
 import { relative, writeText } from "./files.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve, isAbsolute } from "node:path";
@@ -25,9 +26,9 @@ export type NewModule = { id: string; title: string; backend?: string[]; fronten
 export function addModule(root: string, cfg: Config, m: NewModule): string {
   const id = m.id.trim();
   const title = m.title.replace(/\s+/g, " ").trim();
-  if (!MODULE_ID.test(id)) throw new Error("模块编号以小写字母开头，只能用小写字母、数字和下划线");
-  if (!title) throw new Error("模块名称不能为空");
-  if (loadModules(root, cfg).modules.some((x) => x.id === id)) throw Object.assign(new Error(`已有模块 ${id}`), { status: 409 });
+  if (!MODULE_ID.test(id)) throw new Error(tr("模块编号以小写字母开头，只能用小写字母、数字和下划线"));
+  if (!title) throw new Error(tr("模块名称不能为空"));
+  if (loadModules(root, cfg).modules.some((x) => x.id === id)) throw Object.assign(new Error(tr`已有模块 ${id}`), { status: 409 });
   const list = (v?: string[]) => (v ?? []).map((s) => s.trim()).filter(Boolean);
   const file = cfg.modulesFile ? join(root, cfg.modulesFile) : null;
   if (file && existsSync(file)) {
@@ -53,11 +54,11 @@ export function addModule(root: string, cfg: Config, m: NewModule): string {
 export function addPlugin(root: string, path: string): string {
   const abs = resolve(root, path.trim());
   const rel = relative(root, abs);
-  if (!path.trim() || rel.startsWith("..") || isAbsolute(rel)) throw new Error("插件必须是仓库里的文件");
-  if (!existsSync(abs)) throw new Error(`${rel} 不存在`);
+  if (!path.trim() || rel.startsWith("..") || isAbsolute(rel)) throw new Error(tr("插件必须是仓库里的文件"));
+  if (!existsSync(abs)) throw new Error(tr`${rel} 不存在`);
   updateConfig(root, (raw) => {
     const plugins: string[] = Array.isArray(raw.plugins) ? raw.plugins : [];
-    if (plugins.includes(rel)) throw Object.assign(new Error("这个插件已经登记"), { status: 409 });
+    if (plugins.includes(rel)) throw Object.assign(new Error(tr("这个插件已经登记")), { status: 409 });
     raw.plugins = [...plugins, rel];
   });
   return rel;

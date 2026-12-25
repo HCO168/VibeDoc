@@ -1,4 +1,5 @@
 // 项目知识按查询读取当前检出，不写索引账本，也不执行仓库内的程序。
+import { tr } from "./i18n.ts";
 import { relative } from "./files.ts";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join, basename, resolve, sep } from "node:path";
@@ -19,18 +20,18 @@ const local = (s: string) => !!s && !s.startsWith("/") && !s.includes("\\") && s
 function settings(root: string) {
   const cfg = loadConfig(root);
   const docs = cfg.docs.root.replace(/^\.\//, "").replace(/\/$/, "");
-  if (!local(docs)) throw new Error("文档目录必须是仓库内的相对路径");
+  if (!local(docs)) throw new Error(tr("文档目录必须是仓库内的相对路径"));
   return { cfg, docs };
 }
 
 // 逐级检查目录，避免通过中间符号链接越界读写。
 function checked(root: string, path: string, create = false) {
-  if (!local(path)) throw new Error("无效的项目路径");
+  if (!local(path)) throw new Error(tr("无效的项目路径"));
   let target = root;
   for (const part of path.split("/")) {
     target = join(target, part);
     const st = lstatSync(target, { throwIfNoEntry: false });
-    if (st?.isSymbolicLink()) throw new Error("知识目录不支持符号链接");
+    if (st?.isSymbolicLink()) throw new Error(tr("知识目录不支持符号链接"));
     if (!st && create) mkdirSync(target);
   }
   return target;
@@ -38,12 +39,12 @@ function checked(root: string, path: string, create = false) {
 
 export function decision(root: string, data: Record<string, unknown>) {
   const { title, why, choice, alternatives, consequences, concepts } = data;
-  if (!valid(title) || !valid(concepts)) throw new Error("请填写决策标题和关联概念（各限 120 字）");
+  if (!valid(title) || !valid(concepts)) throw new Error(tr("请填写决策标题和关联概念（各限 120 字）"));
   const fields = [why, choice, alternatives, consequences];
-  if (fields.some(x => typeof x !== "string" || !x.trim() || x.length > 8000)) throw new Error("请填写背景、选择、备选方案和后果（各限 8000 字）");
+  if (fields.some(x => typeof x !== "string" || !x.trim() || x.length > 8000)) throw new Error(tr("请填写背景、选择、备选方案和后果（各限 8000 字）"));
   const dir = settings(root).docs + "/decisions";
   const name = new Date().toISOString().slice(0, 10) + "-" + randomUUID() + ".md";
-  const body = ["# " + title, "关联概念：" + concepts, ...fields.map((v, i) => "## " + ["背景与原因", "决定", "备选方案", "后果"][i] + "\n\n" + v)].join("\n\n");
+  const body = ["# " + title, tr("关联概念：") + concepts, ...fields.map((v, i) => "## " + [tr("背景与原因"), tr("决定"), tr("备选方案"), tr("后果")][i] + "\n\n" + v)].join("\n\n");
   writeFileSync(join(checked(root, dir, true), name), body + "\n", { flag: "wx" });
   return dir + "/" + name;
 }
@@ -51,7 +52,7 @@ export function decision(root: string, data: Record<string, unknown>) {
 function conceptsAt(root: string, docs: string): Concept[] {
   const path = checked(root, docs + "/knowledge.json");
   if (!existsSync(path)) return [];
-  const bad = new Error("请检查 knowledge.json 中的概念、别名、关系和文件引用");
+  const bad = new Error(tr("请检查 knowledge.json 中的概念、别名、关系和文件引用"));
   const stat = lstatSync(path);
   if (!stat.isFile() || stat.size > 1024 * 1024) throw bad;
   const rows = JSON.parse(readFileSync(path, "utf8"));
@@ -62,7 +63,7 @@ function conceptsAt(root: string, docs: string): Concept[] {
         !refs.every(s => valid(s) && local(s)) || !relations || typeof relations !== "object" || Array.isArray(relations) ||
         !Object.entries(relations).every(([k, v]) => valid(k) && valid(v))) throw bad;
     for (const word of [name, ...aliases]) {
-      if (seen.has(fold(word))) throw new Error("概念或别名重复：" + word);
+      if (seen.has(fold(word))) throw new Error(tr("概念或别名重复：") + word);
       seen.add(fold(word));
     }
     return { name, aliases, relations, refs };
@@ -121,7 +122,7 @@ function scan(root: string, query: string, seeds: string[], analyze: boolean, re
   const hits: Hit[] = [], warnings: string[] = [];
   const missing = new Set(graph.refs.keys());
   const words = graph.terms.sort((a, b) => Number(b === fold(query)) - Number(a === fold(query)) || b.length - a.length);
-  if (words.length > 256) throw new Error("概念关联超过 256 个检索词，请缩小范围");
+  if (words.length > 256) throw new Error(tr("概念关联超过 256 个检索词，请缩小范围"));
   const pattern = new RegExp(words.map(w => w.replace(/[.*+?^$()|[\]\\]/g, "\\$&")).join("|"), "i");
   let skipped = 0;
   for (const file of new Set(paths(root))) {
@@ -164,20 +165,20 @@ function scan(root: string, query: string, seeds: string[], analyze: boolean, re
       if (!match && !(i === 0 && (ref || matchedPath)) && !(extra > 0)) continue;
       const term = match?.[0] ?? matchedPath;
       const score = (ref ? 100 : 0) + (match ? fold(match[0]) === fold(query) ? 30 : 20 : 0) + (heading ? 5 : 0) + Math.min(10, extra);
-      const reason = ref ? "明确引用 · " + ref.join("、") : term ? "文本候选 · " + term : "扩展召回";
+      const reason = ref ? tr("明确引用 · ") + ref.join(tr("、")) : term ? tr("文本候选 · ") + term : tr("扩展召回");
       if (!best || score > best.score) best = { file, line: i + 1, kind, section, excerpt, reason, score };
     }
     flush();
   }
-  for (const f of missing) warnings.push("引用未找到或不在扫描范围：" + f);
-  if (skipped) warnings.push("跳过超限、链接或不可读文件：" + skipped);
+  for (const f of missing) warnings.push(tr("引用未找到或不在扫描范围：") + f);
+  if (skipped) warnings.push(tr("跳过超限、链接或不可读文件：") + skipped);
   hits.sort((a, b) => b.score - a.score || a.file.localeCompare(b.file) || a.line - b.line);
   return { terms: words, links: graph.links, warnings, total: hits.length, hits: hits.slice(0, analyze ? 300 : 80) };
 }
 
 type Scope = { id: string; repo: string; visible: Record<string, string> };
 export function searchKnowledge(root: string, query: string, analyze = false, cross = false, scope?: Scope, retrieve?: Retriever) {
-  if (!valid(query)) throw new Error("请输入 1 到 120 字的查询");
+  if (!valid(query)) throw new Error(tr("请输入 1 到 120 字的查询"));
   query = query.trim();
   const projects: ReturnType<typeof catalog> = cross ? catalog() : new Map();
   if (scope) {
@@ -189,7 +190,7 @@ export function searchKnowledge(root: string, query: string, analyze = false, cr
   const id = [...projects.values()].find(p => {
     try { return realpathSync(p.root) === current; } catch { return false; }
   })?.id;
-  if (cross && !id) throw new Error("当前检出未登记到工作区，请先用 vibedoc add 登记或关闭跨仓查询");
+  if (cross && !id) throw new Error(tr("当前检出未登记到工作区，请先用 vibedoc add 登记或关闭跨仓查询"));
   const project = id ?? scope?.id ?? basename(root);
   const first = scan(root, query, [query], analyze, retrieve);
   const results = [{ project, via: [project], checks: projects.get(project)?.checks ?? [], ...first }];
@@ -198,7 +199,7 @@ export function searchKnowledge(root: string, query: string, analyze = false, cr
       const path = scope ? scope.visible[item.project] : projects.get(item.project)!.root;
       results.push({ ...item, ...scan(path, query, first.terms, analyze, retrieve) });
     } catch (error) {
-      first.warnings.push(item.project + " 未能检索：" + (error as Error).message);
+      first.warnings.push(item.project + tr(" 未能检索：") + (error as Error).message);
     }
   }
   return results;
@@ -209,20 +210,20 @@ export function knowledge(args: string[]) {
     json: { type: "boolean" }, workspace: { type: "boolean" }, concepts: { type: "string" },
     why: { type: "string" }, choice: { type: "string" }, alternatives: { type: "string" }, consequences: { type: "string" },
   } });
-  if (rest.length) throw new Error("多个词请用引号括起来");
+  if (rest.length) throw new Error(tr("多个词请用引号括起来"));
   if (command === "decide") {
     const path = decision(findRoot(), { ...values, title: value });
     console.log(values.json ? JSON.stringify({ path }) : path);
     return;
   }
-  if (!["search", "impact"].includes(command) || !value) throw new Error("用法：vibedoc knowledge search|impact <概念> [--workspace] [--json] 或 decide <标题> --concepts <概念> --why <原因> --choice <决定> --alternatives <备选> --consequences <后果>");
+  if (!["search", "impact"].includes(command) || !value) throw new Error(tr("用法：vibedoc knowledge search|impact <概念> [--workspace] [--json] 或 decide <标题> --concepts <概念> --why <原因> --choice <决定> --alternatives <备选> --consequences <后果>"));
   const results = searchKnowledge(findRoot(), value, command === "impact", values.workspace);
   if (values.json) return console.log(JSON.stringify(results, null, 2));
   for (const r of results) {
-    console.log("\n" + r.via.join(" → ") + " · " + r.hits.length + "/" + r.total + " · " + r.terms.join("、"));
+    console.log("\n" + r.via.join(" → ") + " · " + r.hits.length + "/" + r.total + " · " + r.terms.join(tr("、")));
     for (const e of r.links) console.log(e.from + " —" + e.label + "→ " + e.to);
-    for (const h of r.hits) console.log(h.kind, h.file + ":" + h.line, h.section, h.reason, h.excerpt);
-    for (const note of r.warnings) console.log("注意", note);
-    for (const check of r.checks) console.log("建议检查", check);
+    for (const h of r.hits) console.log(tr(h.kind), h.file + ":" + h.line, h.section, h.reason, h.excerpt);
+    for (const note of r.warnings) console.log(tr("注意"), note);
+    for (const check of r.checks) console.log(tr("建议检查"), check);
   }
 }

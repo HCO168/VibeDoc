@@ -6,6 +6,7 @@
 //   vibedoc tables set <状态> <id> [<id>...]    set status and record the current text as handled
 //   vibedoc tables refresh                      number new requests and refresh badges
 // 状态：new confirm doing done(已持久化：迁移已写好并合入开发主分支) parked
+import { tr } from "../i18n.ts";
 import { relative } from "../files.ts";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -24,7 +25,7 @@ const [command, ...args] = process.argv.slice(2);
 if (["list", "show", "summary", "sql"].includes(command)) for (const m of store.modules()) store.refresh(m);
 const warnDuplicates = () => {
   const dup = store.duplicates();
-  if (dup.length) console.error(`编号重复：${dup.join("、")}（通常是合并了旧版本分别编号的分支）；不要自行改号，先问用户保留哪一条。`);
+  if (dup.length) console.error(tr`编号重复：${dup.join(tr("、"))}（通常是合并了旧版本分别编号的分支）；不要自行改号，先问用户保留哪一条。`);
 };
 const NAMES = TABLES.names;
 
@@ -35,17 +36,17 @@ const applied = (r: RuleItem) => {
   return appliedIn(specOf(r), replayed);
 };
 const line = (r: RuleItem) =>
-  `${(r.id ?? "（未编号）").padEnd(16)} ${NAMES[r.effective].padEnd(5)} ${specOf(r).op === "alter" ? SECTIONS.alter : SECTIONS.create}  ${r.module}.${specOf(r).name}${applied(r) ? "  （迁移里已有）" : ""}`;
+  `${(r.id ?? tr("（未编号）")).padEnd(16)} ${NAMES[r.effective].padEnd(5)} ${specOf(r).op === "alter" ? SECTIONS.alter : SECTIONS.create}  ${r.module}.${specOf(r).name}${applied(r) ? tr("  （迁移里已有）") : ""}`;
 
 // Where the migration for a schema goes: the migrations subdirectory whose name maps to it.
 function migrationDir(schema: string): string {
   const dir = cfg.codemap?.migrationsDir;
-  if (!dir) return "（未配置 codemap.migrationsDir，按仓库约定放置）";
+  if (!dir) return tr("（未配置 codemap.migrationsDir，按仓库约定放置）");
   const abs = join(root, dir);
   const subs = existsSync(abs) ? readdirSync(abs).filter((d) => statSync(join(abs, d)).isDirectory()) : [];
   if (schema === "public" && cfg.codemap!.publicMigrationDirs.length) return `${dir}/${cfg.codemap!.publicMigrationDirs[0]}/`;
   const hit = subs.find((d) => d.replace(/-/g, "_") === schema);
-  return hit ? `${dir}/${hit}/` : `${dir}/${schema.replace(/_/g, "-")}/（新 schema，目录尚不存在）`;
+  return hit ? `${dir}/${hit}/` : tr`${dir}/${schema.replace(/_/g, "-")}/（新 schema，目录尚不存在）`;
 }
 
 // The same item at the last commit where its content hash matched the recorded one.
@@ -69,31 +70,31 @@ try {
     const schema = args.find((a) => !a.startsWith("--"));
     const all = schema ? store.parse(schema) : store.all();
     const shown = args.includes("--all") ? all : all.filter((r) => ["new", "modified", "confirm", "doing"].includes(r.effective));
-    if (!shown.length) console.log("没有待处理的表变更");
+    if (!shown.length) console.log(tr("没有待处理的表变更"));
     for (const r of shown) console.log(line(r));
   } else if (command === "show" && args[0]) {
     const r = store.find(args[0]);
     console.log(line(r));
     console.log(`\n### ${r.title}\n${r.body}\n`);
-    console.log(`迁移目录：${migrationDir(r.module)}\n`);
-    console.log(`SQL 草稿：\n${toSql(specOf(r), r.id)}\n`);
+    console.log(tr`迁移目录：${migrationDir(r.module)}\n`);
+    console.log(tr`SQL 草稿：\n${toSql(specOf(r), r.id)}\n`);
     if (r.effective === "modified") {
       const prev = previousBody(r);
-      console.log(prev ? `AI 上次记录时的原文：\n${prev}` : "上次记录时的原文不在 Git 历史中（可能尚未提交），请对照当前原文与已写的迁移。");
+      console.log(prev ? tr`AI 上次记录时的原文：\n${prev}` : tr("上次记录时的原文不在 Git 历史中（可能尚未提交），请对照当前原文与已写的迁移。"));
     }
   } else if (command === "sql" && args[0]) {
     const r = store.find(args[0]);
     console.log(toSql(specOf(r), r.id));
   } else if (command === "set" && args.length >= 2) {
     const [status, ...ids] = args;
-    if (!(TABLE_STATUSES as readonly string[]).includes(status)) throw new Error(`未知状态：${status}（可用：${TABLE_STATUSES.join(" ")}）`);
+    if (!(TABLE_STATUSES as readonly string[]).includes(status)) throw new Error(tr`未知状态：${status}（可用：${TABLE_STATUSES.join(" ")}）`);
     for (const m of new Set(ids.map((id) => id.replace(/-t\d+$/, "")))) store.refresh(m);
     for (const id of ids) console.log(line(store.setStatus(id, status)));
   } else if (command === "refresh") {
     const changed = store.modules().filter((m) => store.refresh(m));
-    console.log(changed.length ? `已刷新：${changed.join("、")}` : "无需刷新");
+    console.log(changed.length ? tr`已刷新：${changed.join(tr("、"))}` : tr("无需刷新"));
   } else {
-    console.log("用法：vibedoc tables list [--all] [schema] | show <id> | sql <id> | set <状态> <id...> | refresh");
+    console.log(tr("用法：vibedoc tables list [--all] [schema] | show <id> | sql <id> | set <状态> <id...> | refresh"));
     process.exitCode = command ? 1 : 0;
   }
 } catch (error) {

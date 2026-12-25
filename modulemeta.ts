@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts";
 import { relative } from "./files.ts";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
@@ -23,7 +24,7 @@ export function moduleMetadata(root: string, id: string, sources: Sources) {
       const section = text.split(/^\s*\[package\]\s*(?:#.*)?$/m)[1]?.split(/^\s*\[/m)[0];
       sourceVersion = section?.match(/^\s*version\s*=\s*["']([^"'\n]+)["']\s*(?:#.*)?$/m)?.[1];
       if (!sourceVersion) throw new Error();
-    } catch { errors.push("无法读取 Cargo 清单中的 package.version"); }
+    } catch { errors.push(tr("无法读取 Cargo 清单中的 package.version")); }
   }
   if (sources.manifest) {
     try {
@@ -46,7 +47,7 @@ export function moduleMetadata(root: string, id: string, sources: Sources) {
       });
       manifest = { requires, provides: data.provides, conflicts,
         platform: optionalText(data.platform_api), buildVersion: optionalText(data.module_version) };
-    } catch { errors.push("模块清单无法读取、字段格式有误或模块 ID 不匹配"); }
+    } catch { errors.push(tr("模块清单无法读取、字段格式有误或模块 ID 不匹配")); }
   }
   return { sources, sourceVersion, manifest, errors };
 }

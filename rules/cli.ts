@@ -7,6 +7,7 @@
 //   vibedoc rules mark <id> [--impl a,b] [--skip 原因]  implemented (passes the completion gate first, see index/gate.ts)
 //   vibedoc rules refresh           number new rules and refresh badges
 
+import { tr } from "../i18n.ts";
 import { relative } from "../files.ts";
 import { execFileSync } from "node:child_process";
 import { RuleStore, STATUS_NAMES, LAYER_NAMES, parseRules, kindsFor, type RuleItem } from "./store.ts";
@@ -22,7 +23,7 @@ const [command, ...args] = process.argv.slice(2);
 if (["list", "show", "summary", "sql"].includes(command)) for (const m of store.modules()) store.refresh(m);
 const warnDuplicates = () => {
   const dup = store.duplicates();
-  if (dup.length) console.error(`编号重复：${dup.join("、")}（通常是合并了旧版本分别编号的分支）；不要自行改号，先问用户保留哪一条。`);
+  if (dup.length) console.error(tr`编号重复：${dup.join(tr("、"))}（通常是合并了旧版本分别编号的分支）；不要自行改号，先问用户保留哪一条。`);
 };
 const flag = (name: string) => {
   const i = args.indexOf(name);
@@ -30,7 +31,7 @@ const flag = (name: string) => {
 };
 
 const line = (r: RuleItem) =>
-  `${(r.id ?? "（未编号）").padEnd(14)} ${STATUS_NAMES[r.effective].padEnd(5)} ${r.layer ? LAYER_NAMES[r.layer] : "未分层"}  ${r.title}${r.meta?.target ? `  → ${r.meta.target}` : ""}`;
+  `${(r.id ?? tr("（未编号）")).padEnd(14)} ${STATUS_NAMES[r.effective].padEnd(5)} ${r.layer ? LAYER_NAMES[r.layer] : tr("未分层")}  ${r.title}${r.meta?.target ? `  → ${r.meta.target}` : ""}`;
 
 // The text of the same rule at the last commit where its content hash matched the recorded one.
 function previousBody(r: RuleItem): string | null {
@@ -52,7 +53,7 @@ try {
     warnDuplicates();
     const all = store.all();
     const shown = args.includes("--all") ? all : all.filter((r) => ["new", "modified", "confirm", "doing"].includes(r.effective));
-    if (!shown.length) console.log("没有待处理的规则");
+    if (!shown.length) console.log(tr("没有待处理的规则"));
     for (const r of shown) console.log(line(r));
   } else if (command === "show" && args[0]) {
     const r = store.find(args[0]);
@@ -60,7 +61,7 @@ try {
     console.log(`\n### ${r.title}\n${r.body}\n`);
     if (r.effective === "modified") {
       const prev = previousBody(r);
-      console.log(prev ? `上次处理时的原文：\n${prev}` : "上次处理时的原文不在 Git 历史中（可能尚未提交），请对照当前原文与已实现代码。");
+      console.log(prev ? tr`上次处理时的原文：\n${prev}` : tr("上次处理时的原文不在 Git 历史中（可能尚未提交），请对照当前原文与已实现代码。"));
     }
   } else if ((command === "confirm" || command === "start" || command === "mark") && args[0]) {
     const status = command === "confirm" ? "confirm" : command === "start" ? "doing" : "done";
@@ -71,9 +72,9 @@ try {
     if (status === "done") afterCompletion(root, cfg);
   } else if (command === "refresh") {
     const changed = store.modules().filter((m) => store.refresh(m));
-    console.log(changed.length ? `已刷新：${changed.join("、")}` : "无需刷新");
+    console.log(changed.length ? tr`已刷新：${changed.join(tr("、"))}` : tr("无需刷新"));
   } else {
-    console.log("用法：vibedoc rules list [--all] | show <id> | confirm <id> | start <id> | mark <id> [--impl a,b] [--skip 原因] | refresh");
+    console.log(tr("用法：vibedoc rules list [--all] | show <id> | confirm <id> | start <id> | mark <id> [--impl a,b] [--skip 原因] | refresh"));
     process.exitCode = command ? 1 : 0;
   }
 } catch (error) {

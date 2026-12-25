@@ -1,3 +1,4 @@
+import { tr } from "../i18n.ts";
 import { relative } from "../files.ts";
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
@@ -459,13 +460,13 @@ export function buildModel(root: string, cfg: Config): Model {
     for (const w of jsonWrappers) response ??= genericArg(ret, w);
     let responseNote: string | null = null;
     if (!response) {
-      if (/\b(Redirect)\b/.test(ret)) responseNote = "重定向";
-      else if (/\bSse\b/.test(ret)) responseNote = "SSE 事件流";
+      if (/\b(Redirect)\b/.test(ret)) responseNote = tr("重定向");
+      else if (/\bSse\b/.test(ret)) responseNote = tr("SSE 事件流");
       else if (/\bHtml\b/.test(ret)) responseNote = "HTML";
-      else if (/\bResponse\b/.test(ret)) responseNote = "处理函数自行构造响应（JSON、文件或重定向），见代码";
-      else if (/\bStatusCode\b/.test(ret)) responseNote = "只返回 HTTP 状态码，无响应体";
-      else if (ret.trim()) responseNote = `返回 \`${ret.trim()}\``;
-    } else if (/^(?:serde_json::)?Value$/.test(response)) responseNote = "动态 JSON（serde_json::Value），结构见处理函数代码";
+      else if (/\bResponse\b/.test(ret)) responseNote = tr("处理函数自行构造响应（JSON、文件或重定向），见代码");
+      else if (/\bStatusCode\b/.test(ret)) responseNote = tr("只返回 HTTP 状态码，无响应体");
+      else if (ret.trim()) responseNote = tr`返回 \`${ret.trim()}\``;
+    } else if (/^(?:serde_json::)?Value$/.test(response)) responseNote = tr("动态 JSON（serde_json::Value），结构见处理函数代码");
     const shape: ApiShape = {
       path: genericArg(params, "Path"),
       query: genericArg(params, "Query"),

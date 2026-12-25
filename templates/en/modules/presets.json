@@ -1,0 +1,142 @@
+[
+  {
+    "id": "website",
+    "group": "web",
+    "title": "Marketing and content website",
+    "description": "For company sites, portfolios, event and landing pages: content, a good visit and search engines.",
+    "modules": [
+      "core",
+      "ui",
+      "platform",
+      "content",
+      "discovery",
+      "accessibility",
+      "quality",
+      "operations"
+    ]
+  },
+  {
+    "id": "web-app",
+    "group": "web",
+    "title": "Membership and SaaS app",
+    "description": "For sites with sign-up, personal settings, administration and operations.",
+    "modules": [
+      "core",
+      "ui",
+      "platform",
+      "auth",
+      "profile",
+      "settings",
+      "admin",
+      "support",
+      "accessibility",
+      "quality",
+      "operations"
+    ]
+  },
+  {
+    "id": "store",
+    "group": "web",
+    "title": "Online store",
+    "description": "For products, cart, orders, payments and after-sales.",
+    "modules": [
+      "core",
+      "ui",
+      "platform",
+      "auth",
+      "commerce",
+      "payments",
+      "support",
+      "admin",
+      "accessibility",
+      "quality",
+      "operations"
+    ]
+  },
+  {
+    "id": "community-site",
+    "group": "web",
+    "title": "Content and community site",
+    "description": "For news, articles, forums and creator communities, with publishing and moderation.",
+    "modules": [
+      "core",
+      "ui",
+      "platform",
+      "auth",
+      "profile",
+      "content",
+      "community",
+      "discovery",
+      "notifications",
+      "accessibility",
+      "quality",
+      "operations"
+    ]
+  },
+  {
+    "id": "game-jam",
+    "group": "game",
+    "title": "Prototype and game jam",
+    "description": "A playable core loop with as few modules as possible, plus controls, assets and builds.",
+    "modules": [
+      "core",
+      "gameplay",
+      "controls",
+      "assets",
+      "playtest",
+      "release_game"
+    ]
+  },
+  {
+    "id": "single-player",
+    "group": "game",
+    "title": "Single-player adventure and RPG",
+    "description": "For games with exploration, levels, progression and saved games.",
+    "modules": [
+      "core",
+      "gameplay",
+      "world",
+      "levels",
+      "progression",
+      "controls",
+      "assets",
+      "playtest",
+      "release_game"
+    ]
+  },
+  {
+    "id": "multiplayer-game",
+    "group": "game",
+    "title": "Multiplayer co-op and competition",
+    "description": "For games with a lobby, matchmaking, synchronization, reconnecting and servers.",
+    "modules": [
+      "core",
+      "gameplay",
+      "multiplayer",
+      "levels",
+      "controls",
+      "assets",
+      "playtest",
+      "release_game",
+      "operations"
+    ]
+  },
+  {
+    "id": "simulation-game",
+    "group": "game",
+    "title": "Management, building and simulation",
+    "description": "For games about production networks, balance, technology and long-running saves.",
+    "modules": [
+      "core",
+      "gameplay",
+      "world",
+      "economy",
+      "progression",
+      "simulation",
+      "controls",
+      "assets",
+      "playtest",
+      "release_game"
+    ]
+  }
+]

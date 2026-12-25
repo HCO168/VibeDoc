@@ -7,6 +7,7 @@
 // When the described thing changes and the text does not, the text is stale. Text that changed together with
 // its subject counts as updated, so recording (`sync`) never hides staleness. The ledger is committed:
 // <index.dir>/ledger.json, one entry per line so parallel branches merge cleanly.
+import { tr } from "../i18n.ts";
 import { readText, relative, writeText } from "../files.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
@@ -163,7 +164,7 @@ function filesUnder(root: string, dir: string, out: string[] = []): string[] {
 }
 
 export function scan(root: string, cfg: Config, model = buildModel(root, cfg)): Scan {
-  if (!cfg.index) throw new Error("这个仓库没有启用 AI 索引：在 vibedoc.config.json 里加上 \"index\": {}。");
+  if (!cfg.index) throw new Error(tr("这个仓库没有启用 AI 索引：在 vibedoc.config.json 里加上 \"index\": {}。"));
   const ledger = readLedger(root, cfg);
   const sources = new Map<string, string>();
   const source = (path: string) => {
@@ -405,14 +406,14 @@ export function ack(s: Scan, target: string): string {
     for (const r of sec.refs) if (r.hash) rec[r.ref] = r.hash;
     s.ledger.sections[sec.key] = rec;
     sec.state = "fresh";
-    return `小节 ${sec.key}`;
+    return tr`小节 ${sec.key}`;
   }
   const entry = s.entries.get(target);
   if (entry) {
-    if (!entry.role) throw new Error(`${target} 还没有 role，先在 ${entry.module}.txt 里写上职责再确认`);
+    if (!entry.role) throw new Error(tr`${target} 还没有 role，先在 ${entry.module}.txt 里写上职责再确认`);
     s.ledger.files[target] = `${entry.file}:${entry.text}`;
     entry.state = "fresh";
-    return `索引 ${target}`;
+    return tr`索引 ${target}`;
   }
   const r = s.resolveRef(target);
   if (r.kind === "fn") {
@@ -420,9 +421,9 @@ export function ack(s: Scan, target: string): string {
     s.ledger.fns[f.id] = `${f.body}:${f.comment || "-"}`;
     f.state = f.comment ? "fresh" : "bare";
     f.confirmed = !f.comment;
-    return `函数 ${f.key}`;
+    return tr`函数 ${f.key}`;
   }
-  throw new Error(`找不到 ${target}：可以是函数（编号或 文件::函数名）、源码路径或 文档路径#标题`);
+  throw new Error(tr`找不到 ${target}：可以是函数（编号或 文件::函数名）、源码路径或 文档路径#标题`);
 }
 
 // ---------- the index files ----------
@@ -456,27 +457,27 @@ export function writeIndex(root: string, cfg: Config, s: Scan): string[] {
   mkdirSync(dir, { recursive: true });
   const written: string[] = [];
   const header = (title: string) => [
-    `# ${title} — 由 \`vibedoc index generate\` 生成。只改 role 和 note（不要含 " | "），其余字段每次按代码重新生成。`,
-    `# 格式：<路径> [layer] role 职责 | uses 依赖的文件 | api 接口 | reads/writes 读写的表 | defines 定义 | note 约束与坑 | state: stale = 代码变了而 role/note 没跟着更新`,
+    tr`# ${title} — 由 \`vibedoc index generate\` 生成。只改 role 和 note（不要含 " | "），其余字段每次按代码重新生成。`,
+    tr(`# 格式：<路径> [layer] role 职责 | uses 依赖的文件 | api 接口 | reads/writes 读写的表 | defines 定义 | note 约束与坑 | state: stale = 代码变了而 role/note 没跟着更新`),
   ];
   for (const m of s.modules) {
     const entries = [...s.entries.values()].filter((e) => e.module === m.id);
     if (!entries.length) continue;
     const file = join(dir, `${m.id}.txt`);
-    writeText(file, [...header(`${m.title}（${m.id}）`), "", ...entries.map(entryLine), ""].join("\n"));
+    writeText(file, [...header(tr`${m.title}（${m.id}）`), "", ...entries.map(entryLine), ""].join("\n"));
     written.push(relative(root, file));
   }
   const other = [...s.entries.values()].filter((e) => !s.modules.some((m) => m.id === e.module));
   if (other.length) {
     const file = join(dir, "platform.txt");
-    writeText(file, [...header("平台与未归属文件（platform）"), "", ...other.map(entryLine), ""].join("\n"));
+    writeText(file, [...header(tr("平台与未归属文件（platform）")), "", ...other.map(entryLine), ""].join("\n"));
     written.push(relative(root, file));
   }
   const all = counts(s);
   const lines = [
-    `# ${cfg.name} AI 索引总览 — 由 \`vibedoc index generate\` 生成，不要手改。`,
-    `# 按模块定位，再搜 ${cfg.index!.dir}/<模块>.txt 的路径、符号和引用行。单文件可用 \`vibedoc index show <路径>\`，精确调用关系用 \`vibedoc codemap fn|route\`。`,
-    `# 过期：函数注释 ${all.staleFns}，索引行 ${all.staleEntries}，文档小节 ${all.staleSections}，失效引用 ${all.broken}；未写 role 的文件 ${all.blank}/${all.files}。明细：\`vibedoc index stale\`。`,
+    tr`# ${cfg.name} AI 索引总览 — 由 \`vibedoc index generate\` 生成，不要手改。`,
+    tr`# 按模块定位，再搜 ${cfg.index!.dir}/<模块>.txt 的路径、符号和引用行。单文件可用 \`vibedoc index show <路径>\`，精确调用关系用 \`vibedoc codemap fn|route\`。`,
+    tr`# 过期：函数注释 ${all.staleFns}，索引行 ${all.staleEntries}，文档小节 ${all.staleSections}，失效引用 ${all.broken}；未写 role 的文件 ${all.blank}/${all.files}。明细：\`vibedoc index stale\`。`,
     "",
   ];
   for (const m of s.modules) {
@@ -485,7 +486,7 @@ export function writeIndex(root: string, cfg: Config, s: Scan): string[] {
     const stale = c.staleEntries + c.staleFns;
     lines.push(`module ${m.id} [${m.title}] files: ${c.files}${stale ? ` | stale: ${stale}` : ""}${c.blank ? ` | blank: ${c.blank}` : ""}${m.role ? ` | role: ${m.role}` : ""}`);
   }
-  if (other.length) lines.push(`module platform [平台与未归属] files: ${other.length}`);
+  if (other.length) lines.push(tr`module platform [平台与未归属] files: ${other.length}`);
   lines.push("");
   writeText(join(dir, "INDEX.txt"), lines.join("\n"));
   written.push(relative(root, join(dir, "INDEX.txt")));
@@ -498,8 +499,8 @@ export function writeIndex(root: string, cfg: Config, s: Scan): string[] {
 // files that implement it (as recorded with --impl).
 export function gateIssues(s: Scan, id: string, impl: string[]): string[] {
   const issues: string[] = [];
-  if (!s.items.has(id)) return [`找不到条目 ${id}`];
-  if (!impl.length) issues.push(`没有记录实现位置：用 --impl 列出实现它的函数（文件::函数名）或源码文件`);
+  if (!s.items.has(id)) return [tr`找不到条目 ${id}`];
+  if (!impl.length) issues.push(tr(`没有记录实现位置：用 --impl 列出实现它的函数（文件::函数名）或源码文件`));
   const fnIds = new Set<string>();
   const files = new Set<string>();
   for (const ref of impl) {
@@ -508,26 +509,26 @@ export function gateIssues(s: Scan, id: string, impl: string[]): string[] {
       fnIds.add(r.target);
       files.add(s.fns.get(r.target)!.file);
     } else if (r.kind === "file") files.add(r.target);
-    else issues.push(`实现位置 ${ref} 找不到（函数写成 文件::函数名，或写源码路径）`);
+    else issues.push(tr`实现位置 ${ref} 找不到（函数写成 文件::函数名，或写源码路径）`);
   }
   for (const fid of fnIds) {
     const f = s.fns.get(fid)!;
-    if (f.state === "stale") issues.push(`函数注释待更新：${f.key}（${f.file}:${f.line}），函数改了而注释没改；仍准确就 \`vibedoc index ack ${f.key}\``);
-    else if (f.state === "bare" && !f.confirmed) issues.push(`函数缺注释：${f.key}（${f.file}:${f.line}），补一句函数说明（Rust 用 ///，TypeScript 用 JSDoc）；名字已说明一切就 \`vibedoc index ack ${f.key}\``);
+    if (f.state === "stale") issues.push(tr`函数注释待更新：${f.key}（${f.file}:${f.line}），函数改了而注释没改；仍准确就 \`vibedoc index ack ${f.key}\``);
+    else if (f.state === "bare" && !f.confirmed) issues.push(tr`函数缺注释：${f.key}（${f.file}:${f.line}），补一句函数说明（Rust 用 ///，TypeScript 用 JSDoc）；名字已说明一切就 \`vibedoc index ack ${f.key}\``);
   }
   for (const p of files) {
     const e = s.entries.get(p);
     if (!e) continue;
-    if (e.state === "blank") issues.push(`索引行缺 role：${p}，在 ${e.module}.txt 里写上这个文件的职责`);
-    else if (e.state === "stale") issues.push(`索引行待更新：${p}，文件改了而 role/note 没改；仍准确就 \`vibedoc index ack ${p}\``);
+    if (e.state === "blank") issues.push(tr`索引行缺 role：${p}，在 ${e.module}.txt 里写上这个文件的职责`);
+    else if (e.state === "stale") issues.push(tr`索引行待更新：${p}，文件改了而 role/note 没改；仍准确就 \`vibedoc index ack ${p}\``);
   }
   const related = s.sections.filter((x) => x.refs.some((r) => r.ref === id || (r.kind === "fn" && fnIds.has(r.target)) || [...files].some((f) => refersTo(s, r, f))));
   if (!related.some((x) => x.refs.some((r) => r.ref === id))) {
-    issues.push(`没有行为文档小节引用 ${id}：在描述这项行为的小节标题下加一行 <!-- refs: ${id} ${impl.slice(0, 2).join(" ")} -->`);
+    issues.push(tr`没有行为文档小节引用 ${id}：在描述这项行为的小节标题下加一行 <!-- refs: ${id} ${impl.slice(0, 2).join(" ")} -->`);
   }
   for (const x of related) {
-    if (x.state === "stale") issues.push(`行为文档待更新：${x.key}（${x.doc}:${x.line}），引用的 ${x.changed.join("、")} 变了而正文没改；仍准确就 \`vibedoc index ack "${x.key}"\``);
-    for (const r of x.refs) if (r.kind === "missing") issues.push(`失效引用：${x.key} 引用的 ${r.ref} 不存在`);
+    if (x.state === "stale") issues.push(tr`行为文档待更新：${x.key}（${x.doc}:${x.line}），引用的 ${x.changed.join(tr("、"))} 变了而正文没改；仍准确就 \`vibedoc index ack "${x.key}"\``);
+    for (const r of x.refs) if (r.kind === "missing") issues.push(tr`失效引用：${x.key} 引用的 ${r.ref} 不存在`);
   }
   return issues;
 }
@@ -567,7 +568,7 @@ export function browserJson(s: Scan) {
 // Only files that are in the index are served, so no other path on disk can be read through it.
 export function fileJson(root: string, s: Scan, path: string) {
   const entry = s.entries.get(path);
-  if (!entry) throw Object.assign(new Error("索引里没有这个文件"), { status: 404 });
+  if (!entry) throw Object.assign(new Error(tr("索引里没有这个文件")), { status: 404 });
   const { file: _f, text: _t, ...e } = entry;
   return {
     path,

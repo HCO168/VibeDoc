@@ -10,7 +10,7 @@ const out = join(root, "dist");
 // Directories whose top-level .ts files are program code ("" is the repository root).
 const CODE_DIRS = ["", "codemap", "docs", "features", "index", "issues", "rules", "tables"];
 // Files the program reads next to its own modules; copied unchanged (plugin examples stay TypeScript).
-const ASSETS = ["package.json", "templates", "skills", "web", "examples/plugins"];
+const ASSETS = ["package.json", "templates", "locales", "skills", "web", "examples/plugins"];
 const SKIP = new Set(["build.ts"]);
 const RELATIVE_TS = /(\bfrom\s*|\bimport\s*\(\s*)(["'])(\.{1,2}\/[^"'\n]+)\.ts\2/g;
 

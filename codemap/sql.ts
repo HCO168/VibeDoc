@@ -217,7 +217,7 @@ export function replayMigrations(files: { path: string; sql: string; defaultSche
           }
           tableConstraints(table, defs);
         } else if (/^partition\s+of\s+/i.test(rest)) {
-          table.comment = `分区：${rest.replace(/\s+/g, " ").slice(0, 80)}`;
+          table.comment = tr`分区：${rest.replace(/\s+/g, " ").slice(0, 80)}`;
         }
         schema.tables.set(key, table);
         touch(table);
@@ -365,4 +365,4 @@ export function sqlRefs(sql: string, resolveTable: (name: string) => string | nu
     if (resolved) functions.add(resolved);
   }
   return { tables: [...tables].map(([name, write]) => ({ name, write })), functions: [...functions] };
-}
+}import { tr } from "../i18n.ts";

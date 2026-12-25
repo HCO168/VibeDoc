@@ -7,13 +7,14 @@
 //                                     (function id or 文件::函数名, source path, or 文档路径#标题)
 //   vibedoc index show <路径>          one file: its index line, functions and the sections that refer to it
 //   vibedoc index check <id> [--impl a,b]   the completion gate for a feature or rule, without changing anything
+import { tr } from "../i18n.ts";
 import { findRoot, loadConfig } from "../config.ts";
 import { ack, counts, entryLine, gateIssues, refersTo, scan, sync, writeIndex, writeLedger, type Scan } from "./fresh.ts";
 
 const root = findRoot();
 const cfg = loadConfig(root);
 if (!cfg.index) {
-  console.error("这个仓库没有启用 AI 索引：vibedoc.config.json 里需要 \"index\": {}（见 VibeDoc 的 README）。");
+  console.error(tr("这个仓库没有启用 AI 索引：vibedoc.config.json 里需要 \"index\": {}（见 VibeDoc 的 README）。"));
   process.exit(1);
 }
 const [command, ...args] = process.argv.slice(2);
@@ -28,10 +29,10 @@ function generate(s: Scan) {
   writeLedger(root, cfg, s.ledger);
   const files = writeIndex(root, cfg, s);
   const c = counts(s);
-  console.log(`index: ${c.files} 个文件、${s.fns.size} 个函数、${s.sections.length} 个带引用的文档小节，写入 ${files.length} 份索引`);
+  console.log(tr`index: ${c.files} 个文件、${s.fns.size} 个函数、${s.sections.length} 个带引用的文档小节，写入 ${files.length} 份索引`);
   const stale = c.staleFns + c.staleEntries + c.staleSections + c.broken;
-  console.log(stale ? `index: 有 ${stale} 处过期或失效，运行 vibedoc index stale 查看` : "index: 没有过期内容");
-  if (c.blank) console.log(`index: ${c.blank} 个文件还没写 role`);
+  console.log(stale ? tr`index: 有 ${stale} 处过期或失效，运行 vibedoc index stale 查看` : tr("index: 没有过期内容"));
+  if (c.blank) console.log(tr`index: ${c.blank} 个文件还没写 role`);
 }
 
 try {
@@ -45,48 +46,48 @@ try {
       n++;
       console.log(line);
     };
-    for (const f of s.fns.values()) if (inMod(f.module) && f.state === "stale") out(`函数注释  ${f.key}  ${f.file}:${f.line}`);
-    if (args.includes("--bare")) for (const f of s.fns.values()) if (inMod(f.module) && f.state === "bare" && f.changed && !f.confirmed) out(`缺注释    ${f.key}  ${f.file}:${f.line}`);
-    for (const e of s.entries.values()) if (inMod(e.module) && e.state === "stale") out(`索引行    ${e.path}  (${e.module}.txt)`);
-    if (args.includes("--blank")) for (const e of s.entries.values()) if (inMod(e.module) && e.state === "blank") out(`缺 role   ${e.path}  (${e.module}.txt)`);
+    for (const f of s.fns.values()) if (inMod(f.module) && f.state === "stale") out(tr`函数注释  ${f.key}  ${f.file}:${f.line}`);
+    if (args.includes("--bare")) for (const f of s.fns.values()) if (inMod(f.module) && f.state === "bare" && f.changed && !f.confirmed) out(tr`缺注释    ${f.key}  ${f.file}:${f.line}`);
+    for (const e of s.entries.values()) if (inMod(e.module) && e.state === "stale") out(tr`索引行    ${e.path}  (${e.module}.txt)`);
+    if (args.includes("--blank")) for (const e of s.entries.values()) if (inMod(e.module) && e.state === "blank") out(tr`缺 role   ${e.path}  (${e.module}.txt)`);
     if (!module) {
       for (const x of s.sections) {
-        if (x.state === "stale") out(`文档小节  ${x.key}  ${x.doc}:${x.line}  变了：${x.changed.join("、")}`);
-        for (const r of x.refs) if (r.kind === "missing") out(`失效引用  ${x.key}  ${x.doc}:${x.line}  → ${r.ref}`);
+        if (x.state === "stale") out(tr`文档小节  ${x.key}  ${x.doc}:${x.line}  变了：${x.changed.join(tr("、"))}`);
+        for (const r of x.refs) if (r.kind === "missing") out(tr`失效引用  ${x.key}  ${x.doc}:${x.line}  → ${r.ref}`);
       }
     }
     const c = counts(s, module);
-    if (!n) console.log("没有过期内容");
-    if (!args.includes("--bare") && c.bareChanged) console.log(`（另有 ${c.bareChanged} 个新增或改动过的函数没有注释，--bare 查看）`);
-    if (!args.includes("--blank") && c.blank) console.log(`（另有 ${c.blank} 个文件还没写 role，--blank 查看）`);
+    if (!n) console.log(tr("没有过期内容"));
+    if (!args.includes("--bare") && c.bareChanged) console.log(tr`（另有 ${c.bareChanged} 个新增或改动过的函数没有注释，--bare 查看）`);
+    if (!args.includes("--blank") && c.blank) console.log(tr`（另有 ${c.blank} 个文件还没写 role，--blank 查看）`);
   } else if (command === "ack" && positional.length) {
     const s = scan(root, cfg);
-    for (const t of positional) console.log(`已确认：${ack(s, t)}`);
+    for (const t of positional) console.log(tr`已确认：${ack(s, t)}`);
     writeLedger(root, cfg, s.ledger);
     writeIndex(root, cfg, s);
   } else if (command === "show" && positional[0]) {
     const s = scan(root, cfg);
     const path = positional[0];
     const e = s.entries.get(path);
-    if (!e) throw new Error(`索引里没有 ${path}`);
+    if (!e) throw new Error(tr`索引里没有 ${path}`);
     console.log(entryLine(e));
     for (const f of [...s.fns.values()].filter((x) => x.file === path).sort((a, b) => a.line - b.line)) {
-      const mark = f.state === "stale" ? "注释过期" : f.state === "bare" ? (f.confirmed ? "无注释（已确认）" : "无注释") : "";
+      const mark = f.state === "stale" ? tr("注释过期") : f.state === "bare" ? (f.confirmed ? tr("无注释（已确认）") : tr("无注释")) : "";
       console.log(`  ${String(f.line).padStart(5)}  ${f.key}${mark ? `  [${mark}]` : ""}${f.docs ? `  — ${f.docs.split("\n")[0]}` : ""}`);
     }
     for (const x of s.sections.filter((x) => x.refs.some((r) => refersTo(s, r, path)))) {
-      console.log(`  文档：${x.key}${x.state === "stale" ? "  [待更新]" : ""}`);
+      console.log(tr`  文档：${x.key}${x.state === "stale" ? tr("  [待更新]") : ""}`);
     }
   } else if (command === "check" && positional[0]) {
     const s = scan(root, cfg);
     const id = positional[0];
     const impl = flag("--impl")?.split(",").map((x) => x.trim()).filter(Boolean) ?? s.items.get(id)?.impl ?? [];
     const issues = gateIssues(s, id, impl);
-    if (!issues.length) console.log(`${id} 可以标记完成`);
+    if (!issues.length) console.log(tr`${id} 可以标记完成`);
     for (const i of issues) console.log(`- ${i}`);
     process.exitCode = issues.length ? 1 : 0;
   } else {
-    console.log("用法：vibedoc index generate | stale [模块] [--bare] [--blank] | ack <目标>... | show <路径> | check <id> [--impl a,b]");
+    console.log(tr("用法：vibedoc index generate | stale [模块] [--bare] [--blank] | ack <目标>... | show <路径> | check <id> [--impl a,b]"));
     process.exitCode = command ? 1 : 0;
   }
 } catch (error) {

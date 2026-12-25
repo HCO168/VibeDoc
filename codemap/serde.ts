@@ -1,4 +1,5 @@
 // What a Rust struct or enum looks like on the wire, as far as its serde attributes say.
+import { tr } from "../i18n.ts";
 import type { RustType, RustField } from "./rust.ts";
 
 export type WireField = { json: string; rust: string; type: string; required: boolean; nullable: boolean; notes: string[]; docs: string };
@@ -36,12 +37,12 @@ function wireField(f: RustField, renameAll: string | null, typeDefault: boolean)
   const notes: string[] = [];
   const nullable = /^(?:std::option::)?Option\s*</.test(f.type);
   const hasDefault = has(args, "default") || /(?:^|[\s,(])default\s*=/.test(args) || typeDefault;
-  if (has(args, "flatten")) notes.push("展开（flatten）到外层");
-  if (/skip_serializing_if/.test(args)) notes.push("为空时响应中省略");
-  if (has(args, "skip_serializing")) notes.push("不出现在响应中");
-  if (has(args, "skip_deserializing")) notes.push("请求中忽略");
+  if (has(args, "flatten")) notes.push(tr("展开（flatten）到外层"));
+  if (/skip_serializing_if/.test(args)) notes.push(tr("为空时响应中省略"));
+  if (has(args, "skip_serializing")) notes.push(tr("不出现在响应中"));
+  if (has(args, "skip_deserializing")) notes.push(tr("请求中忽略"));
   const alias = str(args, "alias");
-  if (alias) notes.push(`也接受 \`${alias}\``);
+  if (alias) notes.push(tr`也接受 \`${alias}\``);
   return {
     json: str(args, "rename") ?? renameCase(f.name, renameAll, false),
     rust: f.name,
@@ -57,19 +58,19 @@ export function wireShape(t: RustType): WireShape {
   const args = serdeArgs(t.attrs);
   const notes: string[] = [];
   const renameAll = str(args, "rename_all") ?? /rename_all\s*\(\s*(?:serialize|deserialize)\s*=\s*"([^"]+)"/.exec(args)?.[1] ?? null;
-  if (renameAll) notes.push(`字段名按 ${renameAll}`);
-  if (has(args, "deny_unknown_fields")) notes.push("拒绝未知字段");
+  if (renameAll) notes.push(tr`字段名按 ${renameAll}`);
+  if (has(args, "deny_unknown_fields")) notes.push(tr("拒绝未知字段"));
   const tag = str(args, "tag");
   const content = str(args, "content");
-  if (has(args, "untagged")) notes.push("无标签（按内容匹配）");
-  else if (tag && content) notes.push(`相邻标签：\`${tag}\` 放变体名，\`${content}\` 放内容`);
-  else if (tag) notes.push(`内部标签：\`${tag}\` 字段放变体名`);
-  if (has(args, "transparent")) notes.push("透明包装：按内部值序列化");
+  if (has(args, "untagged")) notes.push(tr("无标签（按内容匹配）"));
+  else if (tag && content) notes.push(tr`相邻标签：\`${tag}\` 放变体名，\`${content}\` 放内容`);
+  else if (tag) notes.push(tr`内部标签：\`${tag}\` 字段放变体名`);
+  if (has(args, "transparent")) notes.push(tr("透明包装：按内部值序列化"));
   const typeDefault = has(args, "default");
-  if (typeDefault) notes.push("所有字段缺省时用默认值");
+  if (typeDefault) notes.push(tr("所有字段缺省时用默认值"));
   const fields = t.fields.map((f) => wireField(f, renameAll, typeDefault)).filter((f): f is WireField => f !== null);
-  if (t.tuple.length === 1) notes.push(`按内部值序列化为 \`${t.tuple[0]}\``);
-  else if (t.tuple.length > 1) notes.push(`序列化为数组 \`[${t.tuple.join(", ")}]\``);
+  if (t.tuple.length === 1) notes.push(tr`按内部值序列化为 \`${t.tuple[0]}\``);
+  else if (t.tuple.length > 1) notes.push(tr`序列化为数组 \`[${t.tuple.join(", ")}]\``);
   const variants = t.variants
     .filter((v) => !has(serdeArgs(v.attrs), "skip"))
     .map((v) => {

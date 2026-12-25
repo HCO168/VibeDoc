@@ -5,6 +5,9 @@ import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { loadConfig } from "./config.ts";
 
+// Git prints long paths on Windows; only the native call expands short ones such as RUNNER~1.
+const realpath = realpathSync.native;
+
 // Git 钩子里继承的环境变量可能把 -C 指回另一个仓库。
 function git(root: string, args: string[], optional = false): string | null {
   const env: NodeJS.ProcessEnv = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" };
@@ -21,7 +24,7 @@ function git(root: string, args: string[], optional = false): string | null {
 
 function repo(root: string) {
   const top = git(root, ["rev-parse", "--show-toplevel"]);
-  if (!top || realpathSync(top) !== realpathSync(root)) throw new Error(tr("项目必须指向 Git 工作树根目录"));
+  if (!top || realpath(top) !== realpath(root)) throw new Error(tr("项目必须指向 Git 工作树根目录"));
   const cfg = loadConfig(root);
   const branch = cfg.git.promotion[0];
   if (!/^[a-zA-Z0-9_][\w./-]*$/.test(branch) || git(root, ["check-ref-format", "refs/heads/" + branch], true) === null) {
@@ -56,7 +59,7 @@ export function contextRevision(root: string) {
 export function inspectTrees(root: string) {
   const { ref } = repo(root);
   const commit = resolveCommit(root, ref);
-  const common = realpathSync(git(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"])!);
+  const common = realpath(git(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"])!);
   const records = git(root, ["worktree", "list", "--porcelain", "-z"])!.split("\0\0").filter(Boolean);
   const trees = records.map((record, i) => {
     const fields = new Map(record.split("\0").map((line) => {
@@ -65,13 +68,13 @@ export function inspectTrees(root: string) {
     }));
     let path = fields.get("worktree")!;
     // 使用独立 gitdir 的检出有时会把第一个工作树报告为 .git/modules/...。
-    if (!i && existsSync(path) && realpathSync(path) === common) path = root;
+    if (!i && existsSync(path) && realpath(path) === common) path = root;
     const head = fields.get("HEAD");
     const row = { path, branch: fields.get("branch")?.replace(/^refs\/heads\//, "") ?? null, head,
       locked: fields.has("locked"), ahead: null as number | null, behind: null as number | null, dirty: null as boolean | null };
     if (!head || fields.has("prunable") || !existsSync(path)) return { ...row, state: tr("不可用") };
     const dir = git(path, ["rev-parse", "--path-format=absolute", "--git-common-dir"], true);
-    if (!dir || !existsSync(dir) || realpathSync(dir) !== common) return { ...row, state: tr("仓库不匹配") };
+    if (!dir || !existsSync(dir) || realpath(dir) !== common) return { ...row, state: tr("仓库不匹配") };
     const diff = git(root, ["rev-list", "--left-right", "--count", commit + "..." + head], true);
     const status = git(path, ["status", "--porcelain=v1", "-z", "--untracked-files=normal"], true);
     if (!diff || status === null || git(path, ["rev-parse", "--verify", "HEAD"], true) !== head) return { ...row, state: tr("需复查") };

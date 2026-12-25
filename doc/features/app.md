@@ -39,26 +39,26 @@ AI 或开发者可从本机项目列表按任务或文件定位所属仓库和�
 一个页面汇总所有项目（可按项目组筛选）的新提出、已修改、待你确认和问题与改进；同一问题影响多个项目时只记一次并标出受影响的项目。现在暂不需要，先有项目组。
 
 ### 任何语言都能检测文档过期
-<!-- feature:app-f8 status=doing h=b826195d82 date=2026-12-24 -->
-> <!--feature-badge--> 🔵 **开发中** · `app-f8` · 2026-12-24
+<!-- feature:app-f8 status=done h=b826195d82 date=2026-12-24 impl=index%2Fsources.ts%3A%3AplainSources%2Cindex%2Ffresh.ts%3A%3Ascan -->
+> <!--feature-badge--> 🟢 **已持久化** · `app-f8` · 2026-12-24
 
 不启用代码地图也能用 AI 索引。Python、Go、Java 等项目按文件判断：源文件变了而引用它的说明没变，就标为过期。TypeScript 和 Rust 仍精确到函数。新项目默认开启。
 
 ### 新项目使用中性默认值
-<!-- feature:app-f9 status=doing h=c8a4cf67db date=2026-12-24 -->
-> <!--feature-badge--> 🔵 **开发中** · `app-f9` · 2026-12-24
+<!-- feature:app-f9 status=done h=c8a4cf67db date=2026-12-24 impl=vibedoc.ts%3A%3AdetectPromotion%2Cagents.ts -->
+> <!--feature-badge--> 🟢 **已持久化** · `app-f9` · 2026-12-24
 
 初始化时按仓库现有分支生成发布链，任务分支前缀为 task/，AI 完成后不自动合并和推送，看板直接读写当前文件夹。已有项目没写这些设置时行为不变。
 
 ### 支持 Windows
-<!-- feature:app-f10 status=doing h=4a597ab1b9 date=2026-12-24 -->
-> <!--feature-badge--> 🔵 **开发中** · `app-f10` · 2026-12-24
+<!-- feature:app-f10 status=done h=4a597ab1b9 date=2026-12-24 impl=bin%2Fvibedoc.js%2Cfiles.ts%3A%3AwriteText -->
+> <!--feature-badge--> 🟢 **已持久化** · `app-f10` · 2026-12-24
 
 从 npm 安装后可在 Windows 上使用全部命令和看板。
 
 ### 英文界面与英文规则
-<!-- feature:app-f11 status=doing h=62d29e53b3 date=2026-12-24 -->
-> <!--feature-badge--> 🔵 **开发中** · `app-f11` · 2026-12-24
+<!-- feature:app-f11 status=done h=62d29e53b3 date=2026-12-24 impl=i18n.ts%3A%3Atr%2Clocales%2Fen.json -->
+> <!--feature-badge--> 🟢 **已持久化** · `app-f11` · 2026-12-24
 
 看板、命令行、规则模板和初始化文档支持中文与英文，按项目语言选择，看板可手动切换。
 
